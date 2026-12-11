@@ -595,6 +595,315 @@ export function ratFurTexture() {
   return tex(c);
 }
 
+/** School canteen dinner plate top texture: white ceramic rim, pale blue band, sparse sauce mark & breadcrumbs. */
+export function plateTopTexture() {
+  const S = 256;
+  const { c, g } = canvas(S, S);
+  const cx = S / 2, cy = S / 2;
+  g.fillStyle = '#f4f6f8';
+  g.fillRect(0, 0, S, S);
+  // ceramic inner depression shading
+  const gr = g.createRadialGradient(cx - 10, cy - 10, 12, cx, cy, S * 0.48);
+  gr.addColorStop(0, '#ffffff');
+  gr.addColorStop(0.68, '#eef1f5');
+  gr.addColorStop(0.76, '#cfd6df');
+  gr.addColorStop(0.84, '#f8f9fb');
+  gr.addColorStop(1, '#dde3ea');
+  g.fillStyle = gr;
+  g.beginPath();
+  g.arc(cx, cy, S * 0.49, 0, Math.PI * 2);
+  g.fill();
+  // classic school canteen blue ring near outer rim
+  g.strokeStyle = '#6c97c2';
+  g.lineWidth = 6;
+  g.beginPath();
+  g.arc(cx, cy, S * 0.43, 0, Math.PI * 2);
+  g.stroke();
+  // sad tiny smudge of leftover tomato/sauce showing meagre food
+  g.fillStyle = 'rgba(205, 92, 58, 0.35)';
+  g.beginPath();
+  g.ellipse(cx - 26, cy + 16, 26, 15, 0.3, 0, Math.PI * 2);
+  g.fill();
+  // scattered bread crumbs across the nearly empty plate
+  for (let i = 0; i < 46; i++) {
+    const a = rnd() * Math.PI * 2;
+    const r = Math.sqrt(rnd()) * S * 0.32;
+    const bx = cx + Math.cos(a) * r;
+    const by = cy + Math.sin(a) * r;
+    g.fillStyle = rnd() > 0.4 ? '#d9a45b' : '#f0d8a8';
+    g.beginPath();
+    g.ellipse(bx, by, 2 + rnd() * 3.5, 1.5 + rnd() * 2.5, rnd() * 3, 0, Math.PI * 2);
+    g.fill();
+  }
+  return tex(c, false);
+}
+
+/** Comic-style speech bubble for the politician obstacle: "BLA BLA falses promeses..." */
+export function drawPoliticianBubble(c: HTMLCanvasElement) {
+  const g = c.getContext('2d') as CanvasRenderingContext2D;
+  const W = c.width, H = c.height;
+  g.clearRect(0, 0, W, H);
+
+  // Comic speech bubble silhouette with tail pointing bottom-left toward the politician's mouth
+  g.save();
+  g.beginPath();
+  const x = 22, y = 14, w = W - 44, h = H - 72, r = 36;
+  g.moveTo(x + r, y);
+  g.arcTo(x + w, y, x + w, y + h, r);
+  g.arcTo(x + w, y + h, x, y + h, r);
+  // tail notch on bottom-left
+  g.lineTo(148, y + h);
+  g.lineTo(76, H - 10);
+  g.lineTo(94, y + h);
+  g.arcTo(x, y + h, x, y, r);
+  g.arcTo(x, y, x + w, y, r);
+  g.closePath();
+
+  g.fillStyle = '#fffdf2';
+  g.fill();
+  g.lineWidth = 10;
+  g.strokeStyle = '#181a1f';
+  g.lineJoin = 'round';
+  g.stroke();
+  g.restore();
+
+  // Comic text inside the bubble
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillStyle = '#d92632';
+  g.font = '900 66px system-ui, sans-serif';
+  g.fillText(t('politicianLine1'), W / 2, 74, w - 36);
+
+  g.fillStyle = '#181c26';
+  g.font = '900 40px system-ui, sans-serif';
+  g.fillText(t('politicianLine2'), W / 2, 146, w - 36);
+}
+
+export function politicianBubbleTexture() {
+  const { c } = canvas(512, 256);
+  drawPoliticianBubble(c);
+  const tx = tex(c, false);
+  return { texture: tx, canvas: c };
+}
+
+/** Construction barrier sign: "EN VENDA, ESPECULACIÓ IMMOBILIÀRIA" / "EN VENTA, ESPECULACIÓN INMOBILIARIA" */
+export function drawSpecSign(c: HTMLCanvasElement) {
+  const g = c.getContext('2d') as CanvasRenderingContext2D;
+  const W = c.width, H = c.height;
+  g.clearRect(0, 0, W, H);
+
+  // White/warm sign background
+  g.fillStyle = '#fffef8';
+  g.fillRect(0, 0, W, H);
+
+  // Yellow & black construction hazard border (top & bottom)
+  g.fillStyle = '#f2b705';
+  g.fillRect(0, 0, W, 24);
+  g.fillRect(0, H - 24, W, 24);
+  g.fillStyle = '#1f2124';
+  for (let x = -24; x < W + 24; x += 44) {
+    g.beginPath(); g.moveTo(x, 0); g.lineTo(x + 22, 0); g.lineTo(x + 10, 24); g.lineTo(x - 12, 24); g.closePath(); g.fill();
+    g.beginPath(); g.moveTo(x, H - 24); g.lineTo(x + 22, H - 24); g.lineTo(x + 10, H); g.lineTo(x - 12, H); g.closePath(); g.fill();
+  }
+  // Left & right hazard trim
+  g.fillStyle = '#1f2124';
+  g.fillRect(0, 24, 10, H - 48);
+  g.fillRect(W - 10, 24, 10, H - 48);
+
+  // Bright red real-estate banner "EN VENDA" / "EN VENTA"
+  g.fillStyle = '#d92632';
+  g.fillRect(18, 34, W - 36, 90);
+  g.fillStyle = '#ffffff';
+  g.font = '900 62px system-ui, sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(t('specSignLine1') + ' €', W / 2, 81, W - 64);
+
+  // Bold bottom protest slogan "ESPECULACIÓ IMMOBILIÀRIA" / "ESPECULACIÓN INMOBILIARIA"
+  g.fillStyle = '#181c26';
+  g.font = '900 34px system-ui, sans-serif';
+  g.fillText(t('specSignLine2'), W / 2, 178, W - 44);
+}
+
+export function specSignTexture() {
+  const { c } = canvas(512, 256);
+  drawSpecSign(c);
+  const tx = tex(c, false);
+  return { texture: tx, canvas: c };
+}
+
+/** Tailored dark navy pinstripe suit texture wrapped around the politician's LatheGeometry torso (front at U = 0.5). */
+export function politicianSuitTexture() {
+  const W = 512, H = 256;
+  const { c, g } = canvas(W, H);
+  // Dark tailored navy-charcoal wool suit
+  g.fillStyle = '#202838';
+  g.fillRect(0, 0, W, H);
+  // Subtle executive pinstripes
+  g.fillStyle = 'rgba(255,255,255,0.065)';
+  for (let x = 0; x < W; x += 10) g.fillRect(x, 0, 2, H);
+  // Subtle fabric shading toward waist and back
+  const sideShade = g.createLinearGradient(0, 0, W, 0);
+  sideShade.addColorStop(0, 'rgba(0,0,0,0.18)');
+  sideShade.addColorStop(0.5, 'rgba(255,255,255,0.06)');
+  sideShade.addColorStop(1, 'rgba(0,0,0,0.18)');
+  g.fillStyle = sideShade;
+  g.fillRect(0, 0, W, H);
+
+  const cx = W / 2;
+  // Crisp white shirt V-opening at front chest (top of canvas = top of torso, V=0..1)
+  g.fillStyle = '#f5f7fb';
+  g.beginPath();
+  g.moveTo(cx - 46, 0);
+  g.lineTo(cx + 46, 0);
+  g.lineTo(cx, 134);
+  g.closePath();
+  g.fill();
+
+  // Shirt collar shadow
+  g.strokeStyle = '#d4dce6';
+  g.lineWidth = 3;
+  g.beginPath();
+  g.moveTo(cx - 34, 6); g.lineTo(cx - 10, 24);
+  g.moveTo(cx + 34, 6); g.lineTo(cx + 10, 24);
+  g.stroke();
+
+  // Red silk tie with Windsor knot & diagonal sheen stripes
+  g.fillStyle = '#c81e2b';
+  g.beginPath();
+  g.moveTo(cx - 12, 12); g.lineTo(cx + 12, 12); g.lineTo(cx + 8, 34); g.lineTo(cx - 8, 34); g.closePath();
+  g.fill();
+  g.fillStyle = '#df2938';
+  g.beginPath();
+  g.moveTo(cx - 8, 34); g.lineTo(cx + 8, 34); g.lineTo(cx + 14, 118); g.lineTo(cx, 132); g.lineTo(cx - 14, 118); g.closePath();
+  g.fill();
+  g.strokeStyle = 'rgba(255,220,220,0.32)';
+  g.lineWidth = 2;
+  for (let y = 42; y < 120; y += 14) {
+    g.beginPath(); g.moveTo(cx - 10, y); g.lineTo(cx + 10, y - 8); g.stroke();
+  }
+
+  // Tailored suit lapels flanking the white shirt
+  g.fillStyle = '#181f2d';
+  g.beginPath();
+  g.moveTo(cx - 46, 0); g.lineTo(cx - 72, 46); g.lineTo(cx - 56, 60); g.lineTo(cx - 64, 72); g.lineTo(cx, 140); g.lineTo(cx, 132); g.closePath();
+  g.fill();
+  g.beginPath();
+  g.moveTo(cx + 46, 0); g.lineTo(cx + 72, 46); g.lineTo(cx + 56, 60); g.lineTo(cx + 64, 72); g.lineTo(cx, 140); g.lineTo(cx, 132); g.closePath();
+  g.fill();
+
+  // Center jacket seam & two suit buttons
+  g.strokeStyle = 'rgba(0,0,0,0.4)';
+  g.lineWidth = 3;
+  g.beginPath(); g.moveTo(cx, 138); g.lineTo(cx, H); g.stroke();
+  g.fillStyle = '#11151d';
+  for (const by of [158, 198]) {
+    g.beginPath(); g.arc(cx - 9, by, 5.5, 0, Math.PI * 2); g.fill();
+  }
+
+  // Pocket square on the left breast pocket (right side from viewer)
+  g.fillStyle = '#d92632';
+  g.beginPath();
+  g.moveTo(cx + 46, 84); g.lineTo(cx + 60, 68); g.lineTo(cx + 74, 84); g.closePath();
+  g.fill();
+  g.fillStyle = '#141923';
+  g.fillRect(cx + 42, 84, 38, 6);
+
+  // Subtle jacket hem & belt line near bottom
+  g.fillStyle = 'rgba(0,0,0,0.22)';
+  g.fillRect(0, H - 16, W, 16);
+
+  return tex(c, false);
+}
+
+/** Expressive anthropomorphic face texture for the politician's LatheGeometry head (front centered at U = 0.5). */
+export function politicianFaceTexture() {
+  const W = 512, H = 256;
+  const { c, g } = canvas(W, H);
+  // Warm realistic skin tone with soft shading
+  g.fillStyle = '#ecc09a';
+  g.fillRect(0, 0, W, H);
+  const blush = g.createRadialGradient(W / 2, H * 0.56, 18, W / 2, H * 0.56, 150);
+  blush.addColorStop(0, 'rgba(255,220,192,0.35)');
+  blush.addColorStop(1, 'rgba(175,115,82,0.16)');
+  g.fillStyle = blush;
+  g.fillRect(0, 0, W, H);
+
+  // Back & top hairline base (black hair with silver-grey flecks around sides/back)
+  g.fillStyle = '#1c1f26';
+  g.fillRect(0, 0, W, 62);
+  g.fillRect(0, 56, 138, 146);
+  g.fillRect(W - 138, 56, 138, 146);
+  // Soft silver-grey temples at sides of face
+  g.fillStyle = '#aeb6c2';
+  g.fillRect(122, 74, 24, 62);
+  g.fillRect(W - 146, 74, 24, 62);
+  for (let i = 0; i < 90; i++) {
+    g.fillStyle = rnd() > 0.5 ? 'rgba(195,204,216,0.55)' : 'rgba(20,22,28,0.45)';
+    const sx = rnd() > 0.5 ? rnd() * 144 : W - rnd() * 144;
+    g.fillRect(sx, 24 + rnd() * 140, 3 + rnd() * 6, 8 + rnd() * 16);
+  }
+
+  const cx = W / 2;
+  // Slightly arched salt-and-pepper eyebrows
+  for (const side of [-1, 1]) {
+    g.strokeStyle = '#3c414b';
+    g.lineWidth = 8;
+    g.lineCap = 'round';
+    g.beginPath();
+    g.moveTo(cx + side * 14, 96);
+    g.quadraticCurveTo(cx + side * 34, 86, cx + side * 52, 95);
+    g.stroke();
+    // grey highlight strand in brow
+    g.strokeStyle = '#b4bcc7';
+    g.lineWidth = 2.5;
+    g.beginPath();
+    g.moveTo(cx + side * 18, 95);
+    g.quadraticCurveTo(cx + side * 34, 88, cx + side * 46, 94);
+    g.stroke();
+
+    // Expressive eyes
+    const ex = cx + side * 34, ey = 118;
+    g.fillStyle = '#ffffff';
+    g.beginPath(); g.ellipse(ex, ey, 16, 10, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#3b2c22';
+    g.beginPath(); g.arc(ex, ey, 7.5, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#111114';
+    g.beginPath(); g.arc(ex, ey, 4.2, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#ffffff';
+    g.beginPath(); g.arc(ex - 2.5, ey - 2.5, 2.2, 0, Math.PI * 2); g.fill();
+    // upper eyelid line
+    g.strokeStyle = '#2d2420';
+    g.lineWidth = 3;
+    g.beginPath(); g.arc(ex, ey + 2, 16, Math.PI * 1.12, Math.PI * 1.88); g.stroke();
+  }
+
+  // Subtle cheek/smile laugh lines
+  g.strokeStyle = 'rgba(150,96,68,0.45)';
+  g.lineWidth = 2.5;
+  g.beginPath();
+  g.moveTo(cx - 32, 152); g.quadraticCurveTo(cx - 40, 174, cx - 28, 192);
+  g.moveTo(cx + 32, 152); g.quadraticCurveTo(cx + 40, 174, cx + 28, 192);
+  g.stroke();
+
+  // Confident talking/smiling mouth with white teeth
+  g.fillStyle = '#7e2632';
+  g.beginPath();
+  g.moveTo(cx - 24, 178);
+  g.quadraticCurveTo(cx, 172, cx + 24, 178);
+  g.quadraticCurveTo(cx + 18, 200, cx, 200);
+  g.quadraticCurveTo(cx - 18, 200, cx - 24, 178);
+  g.closePath();
+  g.fill();
+  g.fillStyle = '#ffffff';
+  g.fillRect(cx - 18, 177, 36, 9);
+  g.strokeStyle = '#b4655c';
+  g.lineWidth = 3;
+  g.stroke();
+
+  return tex(c, false);
+}
+
 /** Very light brown / dark-blonde hair texture with fine golden strands for the girl's crown and long twin braids. */
 export function hairTexture() {
   const S = 128;

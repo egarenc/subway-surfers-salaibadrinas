@@ -29,6 +29,10 @@ const S = {
     signBarraconesClaim: 'VOLEM L’EDIFICI DEFINITIU!',
     signParcelaTitle: 'PARCEL·LA FUTUR EDIFICI',
     signParcelaClaim: 'IE SALA I BADRINAS · EDIFICI JA!',
+    politicianLine1: 'BLA BLA',
+    politicianLine2: 'falses promeses...',
+    specSignLine1: 'EN VENDA',
+    specSignLine2: 'ESPECULACIÓ IMMOBILIÀRIA',
   },
   es: {
     title: 'Subway Run Edifici IE Sala i Badrinas', titleLine1: 'Subway Run Edifici', titleLine2: 'IE Sala i Badrinas', tagline: 'De los barracones hasta la parcela del futuro edificio.', play: 'Jugar', best: 'Récord', coinsTotal: 'Monedas',
@@ -56,6 +60,10 @@ const S = {
     signBarraconesClaim: '¡QUEREMOS EL EDIFICIO DEFINITIVO!',
     signParcelaTitle: 'PARCELA FUTURO EDIFICIO',
     signParcelaClaim: 'IE SALA I BADRINAS · ¡EDIFICIO YA!',
+    politicianLine1: 'BLA BLA',
+    politicianLine2: 'falsas promesas...',
+    specSignLine1: 'EN VENTA',
+    specSignLine2: 'ESPECULACIÓN INMOBILIARIA',
   },
 };
 export type Key = keyof (typeof S)['ca'];

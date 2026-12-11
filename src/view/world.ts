@@ -6,7 +6,11 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { Instanced } from './pools';
 import { Fx } from './fx';
 import { PlayerView, type PlayerTextures } from './player';
-import { trackTexture, shoulderTexture, pavingTexture, groundTexture, skyTexture, glowTexture, powerTexture, rampTexture, ratFurTexture } from './textures';
+import {
+  trackTexture, shoulderTexture, pavingTexture, groundTexture, skyTexture, glowTexture, powerTexture, rampTexture,
+  ratFurTexture, plateTopTexture, politicianBubbleTexture, drawPoliticianBubble, specSignTexture, drawSpecSign,
+  politicianSuitTexture, politicianFaceTexture,
+} from './textures';
 import { ZoneScenery, ZONES, zoneAt } from './zones';
 import { LANE_W, laneX, CAR_LEN, CAR_GAP, VIEW_AHEAD, OB } from '../config';
 import type { Sim } from '../sim/sim';
@@ -41,6 +45,8 @@ export class World {
   private powerCards: Record<PowerKind, Instanced>;
   private poles: Instanced;
   private zones: ZoneScenery;
+  private bubbleAsset: { canvas: HTMLCanvasElement; texture: THREE.CanvasTexture };
+  private specSignAsset: { canvas: HTMLCanvasElement; texture: THREE.CanvasTexture };
   private fog: THREE.Fog;
   private groundMat!: THREE.MeshLambertMaterial;
   private paveMat!: THREE.MeshLambertMaterial;
@@ -86,11 +92,17 @@ export class World {
       if (!o) throw new Error('missing model ' + n);
       return o;
     };
+    this.bubbleAsset = politicianBubbleTexture();
+    this.specSignAsset = specSignTexture();
     this.pools.train = new Instanced(node('train'), 60, s, { cast: true, receive: true, colors: true });
     this.pools.low = new Instanced(node('low'), 24, s, { cast: true, receive: true });
     this.pools.rat = new Instanced(ratMesh(), 24, s, { cast: true, receive: true });
+    this.pools.plate = new Instanced(plateMesh(), 24, s, { cast: true, receive: true });
     this.pools.hurdle = new Instanced(node('hurdle'), 24, s, { cast: true, receive: true });
+    this.pools.specHurdle = new Instanced(specHurdleMesh(this.specSignAsset.texture), 24, s, { cast: true, receive: true });
     this.pools.overhead = new Instanced(node('overhead'), 24, s, { cast: true, receive: true });
+    this.pools.specOverhead = new Instanced(specOverheadMesh(this.specSignAsset.texture), 24, s, { cast: true, receive: true });
+    this.pools.politician = new Instanced(politicianMesh(this.bubbleAsset.texture), 24, s, { cast: true, receive: true });
     this.pools.ramp = new Instanced(rampMesh(), 16, s, { cast: true, receive: true });
     const coin = node('coin');
     coin.traverse((o) => {
@@ -172,6 +184,10 @@ export class World {
   }
   refreshSigns() {
     this.zones.refreshSigns();
+    drawPoliticianBubble(this.bubbleAsset.canvas);
+    this.bubbleAsset.texture.needsUpdate = true;
+    drawSpecSign(this.specSignAsset.canvas);
+    this.specSignAsset.texture.needsUpdate = true;
   }
 
   resize(w: number, h: number) {
@@ -226,13 +242,33 @@ export class World {
           this.pools.train.add(m4, TRAIN_TINTS[o.variant % 3]);
         }
         if (o.kind === 'mtrain') movers.push(o);
-      } else if (o.kind === 'low' && isRatObstacle(o.id, o.d0)) {
-        const dir = o.id % 2 === 0 ? 1 : -1;
-        const wiggle = Math.sin(this.time * 7 + o.id * 1.7) * 0.04;
-        // angled slightly toward the runner (+Z) so snout, whiskers, ears & long tail are all clearly visible
-        const yaw = (dir > 0 ? -0.28 : Math.PI + 0.28) + wiggle;
-        m4.makeRotationY(yaw).setPosition(x, 0, zOf((o.d0 + o.d1) / 2));
-        this.pools.rat.add(m4);
+      } else if (o.kind === 'low') {
+        const zMid = zOf((o.d0 + o.d1) / 2);
+        const pick = obRoll(o.id);
+        if (pick < 44) {
+          const dir = o.id % 2 === 0 ? 1 : -1;
+          const wiggle = Math.sin(this.time * 7 + o.id * 1.7) * 0.04;
+          // angled slightly toward the runner (+Z) so snout, whiskers, ears & long tail are all clearly visible
+          const yaw = (dir > 0 ? -0.28 : Math.PI + 0.28) + wiggle;
+          m4.makeRotationY(yaw).setPosition(x, 0, zMid);
+          this.pools.rat.add(m4);
+        } else if (pick < 88) {
+          m4.makeTranslation(x, 0, zMid);
+          this.pools.plate.add(m4);
+        } else {
+          m4.makeTranslation(x, 0, zMid);
+          this.pools.low.add(m4);
+        }
+      } else if (o.kind === 'hurdle') {
+        m4.makeTranslation(x, 0, zOf((o.d0 + o.d1) / 2));
+        this.pools[obRoll(o.id) < 68 ? 'specHurdle' : 'hurdle'].add(m4);
+      } else if (o.kind === 'overhead') {
+        m4.makeTranslation(x, 0, zOf((o.d0 + o.d1) / 2));
+        this.pools[obRoll(o.id) < 68 ? 'specOverhead' : 'overhead'].add(m4);
+      } else if (o.kind === 'politician') {
+        const talk = Math.sin(this.time * 5.5 + o.id * 1.3) * 0.06;
+        m4.makeRotationY(talk).setPosition(x, 0, zOf((o.d0 + o.d1) / 2));
+        this.pools.politician.add(m4);
       } else {
         m4.makeTranslation(x, 0, zOf((o.d0 + o.d1) / 2));
         this.pools[o.kind].add(m4);
@@ -396,13 +432,323 @@ export class World {
   }
 }
 
-/** Decides deterministically which low jumpable barriers become schoolyard rats (more common near the barracks). */
-function isRatObstacle(id: number, d: number): boolean {
-  const z = zoneAt(d).id;
-  const mod = Math.abs(id * 2654435761) % 100;
-  if (z === 'barracones') return mod < 70;
-  if (z === 'descampado' || z === 'parcela') return mod < 50;
-  return mod < 35;
+/** Deterministic 0..99 roll per obstacle id for even random distribution across the entire route. */
+function obRoll(id: number): number {
+  let x = (id | 0) * 374761393;
+  x = ((x ^ (x >>> 13)) * 1274126177) | 0;
+  return ((x ^ (x >>> 16)) >>> 0) % 100;
+}
+
+/** Smooth anthropomorphic politician obstacle (~1.88 m standing figure + comic speech bubble):
+ *  tailored pinstripe suit & red tie, salt-and-pepper styled hair, briefcase & mobile phone at ear. */
+function politicianMesh(bubbleTex: THREE.Texture) {
+  const g = new THREE.Group();
+  g.name = 'politician';
+  const suitMat = new THREE.MeshLambertMaterial({ color: 0x202838 });
+  const torsoMat = new THREE.MeshLambertMaterial({ map: politicianSuitTexture() });
+  const faceMat = new THREE.MeshLambertMaterial({ map: politicianFaceTexture() });
+  const skinMat = new THREE.MeshLambertMaterial({ color: 0xecc09a });
+  const shirtMat = new THREE.MeshLambertMaterial({ color: 0xf4f6fa });
+  const leatherMat = new THREE.MeshLambertMaterial({ color: 0x1b1d23 });
+  const blackHairMat = new THREE.MeshLambertMaterial({ color: 0x1a1d24 });
+  const greyHairMat = new THREE.MeshLambertMaterial({ color: 0xb6beca });
+  const goldMat = new THREE.MeshLambertMaterial({ color: 0xe0b446 });
+  const screenMat = new THREE.MeshBasicMaterial({ color: 0x7cd8ff });
+
+  // 1) Rounded dress shoes (capsules)
+  const shoes = mergeGeometries([
+    new THREE.CapsuleGeometry(0.068, 0.16, 6, 10).rotateX(Math.PI / 2).scale(1.05, 0.72, 1.0).translate(-0.13, 0.055, 0.05),
+    new THREE.CapsuleGeometry(0.068, 0.16, 6, 10).rotateX(Math.PI / 2).rotateY(0.16).scale(1.05, 0.72, 1.0).translate(0.14, 0.055, 0.09),
+  ])!;
+  g.add(new THREE.Mesh(shoes, leatherMat));
+
+  // 2) Organic legs & arms (CapsuleGeometry with natural standing stance: left leg slightly forward,
+  //    right arm relaxed holding briefcase, left arm bent bringing mobile phone up to his ear)
+  const limbs = mergeGeometries([
+    // right leg (straight support)
+    new THREE.CapsuleGeometry(0.088, 0.34, 6, 12).translate(-0.13, 0.60, -0.01),
+    new THREE.CapsuleGeometry(0.072, 0.34, 6, 12).translate(-0.13, 0.27, -0.01),
+    // left leg (relaxed slight step forward)
+    new THREE.CapsuleGeometry(0.088, 0.34, 6, 12).rotateX(-0.08).translate(0.13, 0.60, 0.02),
+    new THREE.CapsuleGeometry(0.072, 0.34, 6, 12).rotateX(0.06).translate(0.14, 0.27, 0.04),
+    // pelvis / hip bridge
+    new THREE.CapsuleGeometry(0.13, 0.18, 6, 12).rotateZ(Math.PI / 2).scale(1.0, 0.85, 0.82).translate(0, 0.80, 0),
+    // right arm (relaxed downward carrying briefcase)
+    new THREE.CapsuleGeometry(0.074, 0.26, 6, 10).rotateZ(0.16).translate(-0.34, 1.24, 0.0),
+    new THREE.CapsuleGeometry(0.064, 0.24, 6, 10).rotateZ(0.06).rotateX(-0.14).translate(-0.38, 0.96, 0.03),
+    // left arm (raised & bent at elbow holding mobile phone near left ear)
+    new THREE.CapsuleGeometry(0.074, 0.24, 6, 10).rotateZ(-0.52).rotateX(-0.18).translate(0.35, 1.30, 0.04),
+    new THREE.CapsuleGeometry(0.062, 0.24, 6, 10).rotateZ(0.68).rotateX(-0.35).translate(0.36, 1.50, 0.12),
+  ])!;
+  g.add(new THREE.Mesh(limbs, suitMat));
+
+  // Shirt cuffs at wrists
+  const cuffs = mergeGeometries([
+    new THREE.CylinderGeometry(0.056, 0.058, 0.06, 10).translate(-0.39, 0.83, 0.05),
+    new THREE.CylinderGeometry(0.054, 0.056, 0.06, 10).rotateZ(0.68).translate(0.27, 1.61, 0.14),
+    // shirt collar ring around neck
+    new THREE.CylinderGeometry(0.095, 0.115, 0.07, 14).translate(0, 1.48, 0.01),
+  ])!;
+  g.add(new THREE.Mesh(cuffs, shirtMat));
+
+  // 3) Sculpted tailored torso (LatheGeometry: tapered waist, broad chest & rounded shoulders, front at U=0.5)
+  const torsoProfile = [
+    new THREE.Vector2(0.01, 0.76),
+    new THREE.Vector2(0.21, 0.78),
+    new THREE.Vector2(0.20, 0.96),
+    new THREE.Vector2(0.23, 1.18),
+    new THREE.Vector2(0.26, 1.38),
+    new THREE.Vector2(0.21, 1.46),
+    new THREE.Vector2(0.10, 1.49),
+  ];
+  const torsoGeo = new THREE.LatheGeometry(torsoProfile, 22);
+  torsoGeo.rotateY(Math.PI); // puts U = 0.5 facing +Z toward the runner
+  torsoGeo.scale(1.18, 1.0, 0.72);
+  g.add(new THREE.Mesh(torsoGeo, torsoMat));
+
+  // 4) Neck, sculpted oval anthropomorphic head (LatheGeometry with chin & cranium), nose, ears & hands
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.076, 0.086, 0.14, 12), skinMat);
+  neck.position.set(0, 1.53, 0.01);
+  g.add(neck);
+
+  const headProfile = [
+    new THREE.Vector2(0.01, 1.54),
+    new THREE.Vector2(0.10, 1.56),
+    new THREE.Vector2(0.145, 1.62),
+    new THREE.Vector2(0.168, 1.71),
+    new THREE.Vector2(0.174, 1.80),
+    new THREE.Vector2(0.148, 1.88),
+    new THREE.Vector2(0.085, 1.92),
+    new THREE.Vector2(0.01, 1.93),
+  ];
+  const headGeo = new THREE.LatheGeometry(headProfile, 24);
+  headGeo.rotateY(Math.PI); // centers painted face at U = 0.5 facing +Z
+  headGeo.scale(0.95, 1.0, 1.04);
+  g.add(new THREE.Mesh(headGeo, faceMat));
+
+  // Sculpted 3D nose, ears & rounded hands
+  const skinParts = mergeGeometries([
+    // nose bridge & tip
+    new THREE.SphereGeometry(0.032, 8, 6).scale(0.85, 1.35, 1.15).translate(0, 1.71, 0.185),
+    // left & right ears
+    new THREE.SphereGeometry(0.042, 8, 6).scale(0.45, 1.25, 0.85).translate(-0.165, 1.72, 0.01),
+    new THREE.SphereGeometry(0.042, 8, 6).scale(0.45, 1.25, 0.85).translate(0.165, 1.72, 0.01),
+    // right hand gripping briefcase handle
+    new THREE.SphereGeometry(0.062, 10, 8).scale(0.9, 1.15, 0.85).translate(-0.39, 0.78, 0.05),
+    // left hand holding phone at ear
+    new THREE.SphereGeometry(0.058, 10, 8).scale(0.9, 1.1, 0.85).translate(0.24, 1.66, 0.12),
+  ])!;
+  g.add(new THREE.Mesh(skinParts, skinMat));
+
+  // 5) Styled organic black hair with side part, swept top wave & silver-grey salt-and-pepper temples/streaks
+  const blackHair = mergeGeometries([
+    new THREE.SphereGeometry(0.176, 16, 12).scale(0.98, 0.78, 1.06).translate(0, 1.84, -0.02),
+    // swept executive hair wave on top
+    new THREE.SphereGeometry(0.115, 12, 10).scale(1.35, 0.55, 1.12).rotateZ(-0.14).translate(0.02, 1.91, 0.04),
+    new THREE.SphereGeometry(0.095, 10, 8).scale(0.85, 1.15, 0.95).translate(0, 1.75, -0.10),
+  ])!;
+  g.add(new THREE.Mesh(blackHair, blackHairMat));
+
+  const greyStreaks = mergeGeometries([
+    // silver-grey temples sweeping neatly above each ear
+    new THREE.CapsuleGeometry(0.036, 0.09, 6, 8).rotateX(Math.PI / 2).scale(0.65, 1.2, 1.0).translate(-0.162, 1.78, 0.01),
+    new THREE.CapsuleGeometry(0.036, 0.09, 6, 8).rotateX(Math.PI / 2).scale(0.65, 1.2, 1.0).translate(0.162, 1.78, 0.01),
+    // silver-grey streaks woven along the swept hair wave
+    new THREE.CapsuleGeometry(0.026, 0.11, 6, 8).rotateX(Math.PI / 2).rotateY(0.18).translate(-0.07, 1.93, 0.04),
+    new THREE.CapsuleGeometry(0.022, 0.10, 6, 8).rotateX(Math.PI / 2).rotateY(-0.14).translate(0.07, 1.92, 0.03),
+  ])!;
+  g.add(new THREE.Mesh(greyStreaks, greyHairMat));
+
+  // 6) Rounded executive leather briefcase (right hand) + curved handle + gold clasps
+  const caseBody = new THREE.Mesh(new THREE.CapsuleGeometry(0.17, 0.22, 6, 12).rotateX(Math.PI / 2).scale(0.45, 1.12, 1.05), leatherMat);
+  caseBody.position.set(-0.42, 0.54, 0.05);
+  g.add(caseBody);
+
+  const handle = new THREE.Mesh(new THREE.TorusGeometry(0.065, 0.016, 6, 12, Math.PI), leatherMat);
+  handle.rotation.y = Math.PI / 2;
+  handle.position.set(-0.42, 0.72, 0.05);
+  g.add(handle);
+
+  const clasps = mergeGeometries([
+    new THREE.BoxGeometry(0.165, 0.035, 0.045).translate(-0.42, 0.67, -0.06),
+    new THREE.BoxGeometry(0.165, 0.035, 0.045).translate(-0.42, 0.67, 0.16),
+  ])!;
+  g.add(new THREE.Mesh(clasps, goldMat));
+
+  // 7) Sleek mobile phone held up to his left ear + glowing screen
+  const phone = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.17, 0.09), leatherMat);
+  phone.rotation.z = 0.22;
+  phone.rotation.y = 0.25;
+  phone.position.set(0.20, 1.69, 0.08);
+  g.add(phone);
+
+  const screen = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.14, 0.074), screenMat);
+  screen.rotation.z = 0.22;
+  screen.rotation.y = 0.25;
+  screen.position.set(0.19, 1.69, 0.08);
+  g.add(screen);
+
+  // 8) Comic speech bubble above his head/mouth: "BLA BLA falses promeses..."
+  const bubbleMat = new THREE.MeshBasicMaterial({ map: bubbleTex, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide });
+  const bubble = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 0.92), bubbleMat);
+  bubble.position.set(0.32, 2.38, 0.16);
+  g.add(bubble);
+
+  return g;
+}
+
+/** School canteen plate obstacle (~1.85 m wide, tilted ~40 deg toward runner to ~0.92 m tall) with crumbs, cutlery & half-eaten bread. */
+function plateMesh() {
+  const g = new THREE.Group();
+  g.name = 'plate';
+  const ceramicMat = new THREE.MeshLambertMaterial({ color: 0xe6ebf0 });
+  const topMat = new THREE.MeshLambertMaterial({ map: plateTopTexture() });
+  const crustMat = new THREE.MeshLambertMaterial({ color: 0xcc8738 });
+  const crumbMat = new THREE.MeshLambertMaterial({ color: 0xf4e6c4 });
+  const metalMat = new THREE.MeshLambertMaterial({ color: 0xc2cbd4 });
+  const trayMat = new THREE.MeshLambertMaterial({ color: 0x5c728a });
+
+  // Subtle school tray support stand behind the tilted plate so it sits solidly on the road
+  const stand = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.48, 0.16), trayMat);
+  stand.position.set(0, 0.24, -0.38);
+  g.add(stand);
+
+  // Tilted plate assembly facing the runner (+Z): front rim rests at y ≈ 0.02 m, back rim reaches y ≈ 0.95 m
+  const dish = new THREE.Group();
+  dish.position.set(0, 0.49, 0.0);
+  dish.rotation.x = 0.56; // ~32 degrees tilt toward the runner
+
+  // Ceramic plate body + textured top surface
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.88, 0.68, 0.10, 20), ceramicMat);
+  dish.add(base);
+  const top = new THREE.Mesh(new THREE.CircleGeometry(0.85, 20), topMat);
+  top.rotation.x = -Math.PI / 2;
+  top.position.y = 0.055;
+  dish.add(top);
+
+  // Half-eaten bread roll (golden crust + pale inner crumb on the bitten side with bite notches)
+  const crust = new THREE.Mesh(new THREE.SphereGeometry(0.26, 12, 10).scale(1.15, 0.62, 0.92), crustMat);
+  crust.position.set(-0.20, 0.16, 0.04);
+  dish.add(crust);
+  const bittenFace = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.20, 0.06, 10), crumbMat);
+  bittenFace.rotation.z = Math.PI / 2;
+  bittenFace.scale.set(0.75, 1, 1.05);
+  bittenFace.position.set(0.06, 0.15, 0.04);
+  dish.add(bittenFace);
+  // Two smaller curved crust lobes framing the bite mark
+  const biteLobes = mergeGeometries([
+    new THREE.SphereGeometry(0.10, 8, 6).translate(0.04, 0.14, -0.14),
+    new THREE.SphereGeometry(0.09, 8, 6).translate(0.04, 0.14, 0.19),
+  ])!;
+  dish.add(new THREE.Mesh(biteLobes, crustMat));
+
+  // 3D bread crumbs scattered across the mostly empty plate
+  const crumbParts: THREE.BufferGeometry[] = [];
+  for (const [cx, cz, r] of [
+    [0.24, 0.14, 0.048], [0.36, -0.06, 0.042], [0.18, -0.22, 0.052], [0.42, 0.22, 0.036],
+    [-0.08, 0.34, 0.040], [0.06, -0.32, 0.035], [0.28, 0.02, 0.038], [-0.36, -0.28, 0.044],
+  ] as const) {
+    crumbParts.push(new THREE.DodecahedronGeometry(r, 0).translate(cx, 0.085, cz));
+  }
+  dish.add(new THREE.Mesh(mergeGeometries(crumbParts)!, crumbMat));
+
+  // Fork (left) and knife (right) resting on the plate rim
+  const cutlery = mergeGeometries([
+    // fork handle + 3 prongs
+    new THREE.BoxGeometry(0.05, 0.03, 0.56).translate(-0.70, 0.09, 0.10),
+    new THREE.BoxGeometry(0.13, 0.03, 0.05).translate(-0.70, 0.09, -0.18),
+    new THREE.BoxGeometry(0.025, 0.03, 0.18).translate(-0.75, 0.09, -0.28),
+    new THREE.BoxGeometry(0.025, 0.03, 0.18).translate(-0.70, 0.09, -0.28),
+    new THREE.BoxGeometry(0.025, 0.03, 0.18).translate(-0.65, 0.09, -0.28),
+    // knife handle + blade
+    new THREE.BoxGeometry(0.06, 0.03, 0.72).translate(0.70, 0.09, -0.02),
+  ])!;
+  dish.add(new THREE.Mesh(cutlery, metalMat));
+
+  g.add(dish);
+  return g;
+}
+
+/** Hurdle-height construction barrier ("EN VENDA, ESPECULACIÓ IMMOBILIÀRIA"): open below 0.95 m to roll under, low enough to jump over. */
+function specHurdleMesh(signTex: THREE.Texture) {
+  const g = new THREE.Group();
+  g.name = 'specHurdle';
+  const postMat = new THREE.MeshLambertMaterial({ color: 0xf2b705 });
+  const baseMat = new THREE.MeshLambertMaterial({ color: 0x5c626a });
+  const backMat = new THREE.MeshLambertMaterial({ color: 0xdfe4ea });
+  const signMat = new THREE.MeshLambertMaterial({ map: signTex });
+
+  const bases = mergeGeometries([
+    new THREE.BoxGeometry(0.28, 0.14, 0.55).translate(-1.05, 0.07, 0),
+    new THREE.BoxGeometry(0.28, 0.14, 0.55).translate(1.05, 0.07, 0),
+  ])!;
+  g.add(new THREE.Mesh(bases, baseMat));
+
+  const posts = mergeGeometries([
+    new THREE.BoxGeometry(0.10, 1.50, 0.10).translate(-1.05, 0.80, 0),
+    new THREE.BoxGeometry(0.10, 1.50, 0.10).translate(1.05, 0.80, 0),
+  ])!;
+  g.add(new THREE.Mesh(posts, postMat));
+
+  const bw = 2.14, bh = 0.62, by = 1.25;
+  const board = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, 0.08), backMat);
+  board.position.set(0, by, 0);
+  g.add(board);
+
+  const front = new THREE.Mesh(new THREE.PlaneGeometry(bw - 0.04, bh - 0.04), signMat);
+  front.position.set(0, by, 0.046);
+  g.add(front);
+  const back = new THREE.Mesh(new THREE.PlaneGeometry(bw - 0.04, bh - 0.04), signMat);
+  back.rotation.y = Math.PI;
+  back.position.set(0, by, -0.046);
+  g.add(back);
+
+  return g;
+}
+
+/** High overhead construction barrier ("EN VENDA, ESPECULACIÓ IMMOBILIÀRIA"): open below 1.10 m to roll under, big sign up to 2.55 m. */
+function specOverheadMesh(signTex: THREE.Texture) {
+  const g = new THREE.Group();
+  g.name = 'specOverhead';
+  const postMat = new THREE.MeshLambertMaterial({ color: 0xf2b705 });
+  const baseMat = new THREE.MeshLambertMaterial({ color: 0x5c626a });
+  const lampMat = new THREE.MeshLambertMaterial({ color: 0xff6b1a });
+  const backMat = new THREE.MeshLambertMaterial({ color: 0xdfe4ea });
+  const signMat = new THREE.MeshLambertMaterial({ map: signTex });
+
+  const bases = mergeGeometries([
+    new THREE.BoxGeometry(0.32, 0.18, 0.60).translate(-1.12, 0.09, 0),
+    new THREE.BoxGeometry(0.32, 0.18, 0.60).translate(1.12, 0.09, 0),
+  ])!;
+  g.add(new THREE.Mesh(bases, baseMat));
+
+  const posts = mergeGeometries([
+    new THREE.BoxGeometry(0.11, 2.58, 0.11).translate(-1.12, 1.35, 0),
+    new THREE.BoxGeometry(0.11, 2.58, 0.11).translate(1.12, 1.35, 0),
+  ])!;
+  g.add(new THREE.Mesh(posts, postMat));
+
+  // Orange construction warning beacons atop both posts
+  const lamps = mergeGeometries([
+    new THREE.CylinderGeometry(0.08, 0.09, 0.16, 8).translate(-1.12, 2.70, 0),
+    new THREE.CylinderGeometry(0.08, 0.09, 0.16, 8).translate(1.12, 2.70, 0),
+  ])!;
+  g.add(new THREE.Mesh(lamps, lampMat));
+
+  const bw = 2.24, bh = 1.36, by = 1.86;
+  const board = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, 0.10), backMat);
+  board.position.set(0, by, 0);
+  g.add(board);
+
+  const front = new THREE.Mesh(new THREE.PlaneGeometry(bw - 0.04, bh - 0.04), signMat);
+  front.position.set(0, by, 0.056);
+  g.add(front);
+  const back = new THREE.Mesh(new THREE.PlaneGeometry(bw - 0.04, bh - 0.04), signMat);
+  back.rotation.y = Math.PI;
+  back.position.set(0, by, -0.056);
+  g.add(back);
+
+  return g;
 }
 
 /** Stylized 3D schoolyard rat obstacle (~2.0 m wide with long wavy tail and prominent whiskers, ~0.92 m tall). */

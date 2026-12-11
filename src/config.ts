@@ -38,6 +38,7 @@ export const OB = {
   train: { halfW: 1.15, depth: 6.74, yb: 0, yt: 3.4, walk: true },
   ramp: { halfW: 1.15, depth: 7, yb: 0, yt: 3.4, walk: true },
   mtrain: { halfW: 1.15, depth: 6.74, yb: 0, yt: 3.4, walk: false },
+  politician: { halfW: 0.92, depth: 0.95, yb: 0, yt: 2.35, walk: false },
 } as const;
 // Moving trains: position is a function of the runner's distance, not of time, so where they meet is fixed
 // when the map is made (and the path search knows it). Until the runner is TRIGGER metres from the meeting

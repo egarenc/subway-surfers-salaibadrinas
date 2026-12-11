@@ -1,4 +1,4 @@
-export type ObKind = 'low' | 'hurdle' | 'overhead' | 'train' | 'ramp' | 'mtrain';
+export type ObKind = 'low' | 'hurdle' | 'overhead' | 'train' | 'ramp' | 'mtrain' | 'politician';
 export type PowerKind = 'magnet' | 'shoes' | 'double';
 export type Hint = 'jump' | 'slide' | 'lane' | 'ramp';
 

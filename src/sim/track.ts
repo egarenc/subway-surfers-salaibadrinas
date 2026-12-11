@@ -34,13 +34,13 @@ export function solve(specs: Spec[], start: number, end: number, startLanes: num
   const ramp = new Float32Array(n * L).fill(-1); // distance into a ramp, -1 if none
   const walkTrain = new Uint8Array(n * L); // a train top here
   for (const s of specs) {
-    if (s.kind !== 'train' && s.kind !== 'ramp' && s.kind !== 'mtrain') continue;
+    if (s.kind !== 'train' && s.kind !== 'ramp' && s.kind !== 'mtrain' && s.kind !== 'politician') continue;
     const i0 = Math.max(0, Math.floor((s.d0 - start) / STEP));
     const i1 = Math.min(n - 1, Math.ceil((s.d1 - start) / STEP));
     for (let i = i0; i <= i1; i++) {
       const d = start + i * STEP;
-      if (s.kind === 'mtrain') {
-        // only the span where it is beside the runner; it can't be stood on
+      if (s.kind === 'mtrain' || s.kind === 'politician') {
+        // blocks the ground in its lane and cannot be walked on
         if (d >= s.d0 - PLAYER.halfD && d <= s.d1 + PLAYER.halfD) body[i * L + s.lane] = 1;
       } else if (s.kind === 'train') {
         if (d >= s.d0 - PLAYER.halfD && d <= s.d1 + PLAYER.halfD) body[i * L + s.lane] = 1;
@@ -239,7 +239,12 @@ export class Track {
     let d = start + gap * 0.6;
     const free = (l: number, at: number) => busy[l] <= at;
     const barrier = (l: number, at: number) => {
-      const kind: ObKind = r.weighted({ low: 0.4, hurdle: 0.3, overhead: lvl < 0.02 ? 0.05 : 0.3 });
+      const kind: ObKind = r.weighted({
+        low: 0.34,
+        hurdle: 0.24,
+        overhead: lvl < 0.02 ? 0.08 : 0.24,
+        politician: 0.18,
+      });
       specs.push({ kind, lane: l, d0: at, d1: at + OB[kind].depth });
       busy[l] = at + v * 0.78;
     };
@@ -354,8 +359,8 @@ export class Track {
       if (s.lane !== lane) continue;
       if (top && (s.kind === 'train' || s.kind === 'ramp') && d >= s.d0 - 0.5 && d <= s.d1 + 0.5) {
         y = s.kind === 'train' ? OB.train.yt + 0.85 : (OB.ramp.yt * (d - s.d0)) / (s.d1 - s.d0) + 0.85;
-      } else if (!top && (s.kind === 'train' || s.kind === 'ramp') && d >= s.d0 - 1 && d <= s.d1 + 1) {
-        return; // never inside a train
+      } else if (!top && (s.kind === 'train' || s.kind === 'ramp' || s.kind === 'politician') && d >= s.d0 - 1 && d <= s.d1 + 1) {
+        return; // never inside a train or politician
       } else if (s.kind === 'mtrain' && d >= s.d0 - 2 && d <= s.d0 + MOVER.ratio * MOVER.trigger + 20) {
         return; // the moving train will sweep through here
       } else if (s.kind === 'low' || s.kind === 'hurdle') {
