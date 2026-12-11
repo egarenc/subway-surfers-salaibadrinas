@@ -1,6 +1,7 @@
 // The DOM layer: title screen, HUD, pause and result screens. Plain elements, no framework.
 import { t, getLang, setLang, LANGS, LANG_LABEL, type Key } from './i18n';
 import type { PowerKind } from './sim/types';
+import type { CharacterId } from './view/player';
 import { POWER_TIME } from './config';
 
 export type Screen = 'start' | 'play' | 'pause' | 'over';
@@ -12,6 +13,7 @@ export interface UIHandlers {
   home(): void;
   toggleMute(): void;
   langChanged(): void;
+  selectChar(c: CharacterId): void;
 }
 
 const ICON = {
@@ -36,7 +38,7 @@ export class UI {
   private zoneGoal = false;
   private last = { score: -1, coins: -1, mult: -1, power: '' };
 
-  constructor(root: HTMLElement, h: UIHandlers, muted: boolean) {
+  constructor(root: HTMLElement, h: UIHandlers, muted: boolean, character: CharacterId = 'boy') {
     this.root = root;
     root.innerHTML = `
       <div class="hud" id="hud">
@@ -60,6 +62,10 @@ export class UI {
           <h1 class="game-title"><span data-k="titleLine1"></span><span data-k="titleLine2"></span></h1>
           <p class="tag" data-k="tagline"></p>
           <div class="stats"><div><small data-k="best"></small><b id="best">0</b></div><div><small data-k="coinsTotal"></small><b id="bank">0</b></div></div>
+          <div class="char-row" role="group" aria-label="character">
+            <button class="char-btn" id="btn-boy" type="button"><span class="dot boy"></span><span data-k="boy"></span></button>
+            <button class="char-btn" id="btn-girl" type="button"><span class="dot girl"></span><span data-k="girl"></span></button>
+          </div>
           <button class="big" id="btn-play" data-k="play"></button>
           <p class="ctrl" id="ctrl"></p>
           <div class="row">
@@ -113,10 +119,13 @@ export class UI {
     };
     tap('btn-lang', toggleLang);
     tap('btn-lang-pause', toggleLang);
+    tap('btn-boy', () => h.selectChar('boy'));
+    tap('btn-girl', () => h.selectChar('girl'));
     // tap anywhere on the title screen panel background starts too
     this.el['s-start'].addEventListener('click', (e) => { if (e.target === this.el['s-start']) h.play(); });
     for (const b of root.querySelectorAll('button')) b.addEventListener('pointerdown', (e) => e.stopPropagation());
     this.setMuted(muted);
+    this.setCharacter(character);
     this.texts();
   }
 
@@ -147,6 +156,13 @@ export class UI {
     this.zoneTotal = total;
     this.zoneGoal = isGoal;
     this.renderZone();
+  }
+
+  setCharacter(c: CharacterId) {
+    this.el['btn-boy'].classList.toggle('on', c === 'boy');
+    this.el['btn-boy'].setAttribute('aria-pressed', String(c === 'boy'));
+    this.el['btn-girl'].classList.toggle('on', c === 'girl');
+    this.el['btn-girl'].setAttribute('aria-pressed', String(c === 'girl'));
   }
 
   setMuted(m: boolean) {

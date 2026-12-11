@@ -5,8 +5,8 @@ import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Instanced } from './pools';
 import { Fx } from './fx';
-import { PlayerView } from './player';
-import { trackTexture, shoulderTexture, pavingTexture, groundTexture, skyTexture, glowTexture, powerTexture, rampTexture } from './textures';
+import { PlayerView, type PlayerTextures } from './player';
+import { trackTexture, shoulderTexture, pavingTexture, groundTexture, skyTexture, glowTexture, powerTexture, rampTexture, ratFurTexture } from './textures';
 import { ZoneScenery, ZONES, zoneAt } from './zones';
 import { LANE_W, laneX, CAR_LEN, CAR_GAP, VIEW_AHEAD, OB } from '../config';
 import type { Sim } from '../sim/sim';
@@ -51,7 +51,7 @@ export class World {
   private aspect = 1;
   time = 0;
 
-  constructor(core: GLTF, quality: { shadowSize: number }, bodyTexture?: THREE.Texture) {
+  constructor(core: GLTF, quality: { shadowSize: number }, playerTextures: PlayerTextures = {}) {
     const s = this.scene;
     s.background = skyTexture();
     this.fog = new THREE.Fog(ZONES[0].fog.clone(), 40, 180);
@@ -88,6 +88,7 @@ export class World {
     };
     this.pools.train = new Instanced(node('train'), 60, s, { cast: true, receive: true, colors: true });
     this.pools.low = new Instanced(node('low'), 24, s, { cast: true, receive: true });
+    this.pools.rat = new Instanced(ratMesh(), 24, s, { cast: true, receive: true });
     this.pools.hurdle = new Instanced(node('hurdle'), 24, s, { cast: true, receive: true });
     this.pools.overhead = new Instanced(node('overhead'), 24, s, { cast: true, receive: true });
     this.pools.ramp = new Instanced(rampMesh(), 16, s, { cast: true, receive: true });
@@ -110,7 +111,7 @@ export class World {
     this.powerCards = { magnet: card('magnet'), shoes: card('shoes'), double: card('double') };
     this.zones = new ZoneScenery(s);
 
-    this.player = new PlayerView(core, s, bodyTexture);
+    this.player = new PlayerView(core, s, playerTextures);
     this.fx = new Fx(s);
   }
 
@@ -225,6 +226,13 @@ export class World {
           this.pools.train.add(m4, TRAIN_TINTS[o.variant % 3]);
         }
         if (o.kind === 'mtrain') movers.push(o);
+      } else if (o.kind === 'low' && isRatObstacle(o.id, o.d0)) {
+        const dir = o.id % 2 === 0 ? 1 : -1;
+        const wiggle = Math.sin(this.time * 7 + o.id * 1.7) * 0.04;
+        // angled slightly toward the runner (+Z) so snout, whiskers, ears & long tail are all clearly visible
+        const yaw = (dir > 0 ? -0.28 : Math.PI + 0.28) + wiggle;
+        m4.makeRotationY(yaw).setPosition(x, 0, zOf((o.d0 + o.d1) / 2));
+        this.pools.rat.add(m4);
       } else {
         m4.makeTranslation(x, 0, zOf((o.d0 + o.d1) / 2));
         this.pools[o.kind].add(m4);
@@ -386,6 +394,118 @@ export class World {
     for (const p of all) { p.begin(); p.end(); }
     this.fx.clear();
   }
+}
+
+/** Decides deterministically which low jumpable barriers become schoolyard rats (more common near the barracks). */
+function isRatObstacle(id: number, d: number): boolean {
+  const z = zoneAt(d).id;
+  const mod = Math.abs(id * 2654435761) % 100;
+  if (z === 'barracones') return mod < 70;
+  if (z === 'descampado' || z === 'parcela') return mod < 50;
+  return mod < 35;
+}
+
+/** Stylized 3D schoolyard rat obstacle (~2.0 m wide with long wavy tail and prominent whiskers, ~0.92 m tall). */
+function ratMesh() {
+  const g = new THREE.Group();
+  g.name = 'rat';
+  const furMat = new THREE.MeshLambertMaterial({ map: ratFurTexture() });
+  const darkFurMat = new THREE.MeshLambertMaterial({ color: 0x5c544e });
+  const pinkMat = new THREE.MeshLambertMaterial({ color: 0xea8fa0 });
+  const darkMat = new THREE.MeshLambertMaterial({ color: 0x161618 });
+  const whiteMat = new THREE.MeshLambertMaterial({ color: 0xf7f7f2 });
+
+  // Plump arched body centered slightly toward the head (+X) so the long tail fills the -X half of the lane
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 10).scale(1.42, 0.92, 0.88), furMat);
+  body.position.set(0.14, 0.42, 0);
+  g.add(body);
+
+  // Haunch / rump
+  const rump = new THREE.Mesh(new THREE.SphereGeometry(0.34, 10, 8).scale(1.1, 0.95, 0.92), furMat);
+  rump.position.set(-0.22, 0.36, 0);
+  g.add(rump);
+
+  // Tapered head & snout pointing toward +X and slightly angled forward (+Z)
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8).scale(1.25, 0.88, 0.85), furMat);
+  head.position.set(0.64, 0.46, 0.06);
+  g.add(head);
+
+  const snout = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.46, 10), furMat);
+  snout.rotation.z = -Math.PI / 2 - 0.14;
+  snout.rotation.y = -0.18;
+  snout.position.set(0.94, 0.43, 0.11);
+  g.add(snout);
+
+  // Bright pink button nose
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 6), pinkMat);
+  nose.position.set(1.14, 0.41, 0.14);
+  g.add(nose);
+
+  // Big round rat ears (outer grey + inner pink) reaching ~0.88 m tall
+  for (const side of [-1, 1]) {
+    const ez = 0.06 + side * 0.20;
+    const earOuter = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.05, 12), darkFurMat);
+    earOuter.rotation.z = Math.PI / 2 - 0.25;
+    earOuter.rotation.y = side * 0.35;
+    earOuter.position.set(0.56, 0.72, ez);
+    g.add(earOuter);
+
+    const earInner = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.115, 0.055, 10), pinkMat);
+    earInner.rotation.z = Math.PI / 2 - 0.25;
+    earInner.rotation.y = side * 0.35;
+    earInner.position.set(0.575, 0.72, ez);
+    g.add(earInner);
+  }
+
+  // Glossy dark eyes
+  for (const side of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), darkMat);
+    eye.position.set(0.79, 0.54, 0.08 + side * 0.16);
+    g.add(eye);
+  }
+
+  // Two cute little white buck teeth under the snout
+  const teeth = mergeGeometries([
+    new THREE.BoxGeometry(0.04, 0.10, 0.045).translate(1.01, 0.30, 0.095),
+    new THREE.BoxGeometry(0.04, 0.10, 0.045).translate(1.01, 0.30, 0.145),
+  ])!;
+  g.add(new THREE.Mesh(teeth, whiteMat));
+
+  // Prominent fanned whiskers (3 long stiff whiskers on each side of the snout)
+  const whiskParts: THREE.BufferGeometry[] = [];
+  for (const side of [-1, 1]) {
+    for (let k = -1; k <= 1; k++) {
+      const w = new THREE.BoxGeometry(0.022, 0.022, 0.42);
+      w.rotateY(side * (0.28 + k * 0.16));
+      w.rotateX(k * 0.18);
+      w.translate(1.02, 0.40 + k * 0.04, 0.12 + side * 0.24);
+      whiskParts.push(w);
+    }
+  }
+  g.add(new THREE.Mesh(mergeGeometries(whiskParts)!, darkMat));
+
+  // Four little pink paws on the ground
+  const pawParts: THREE.BufferGeometry[] = [];
+  for (const [px, pz] of [[0.46, 0.20], [0.46, -0.16], [-0.16, 0.22], [-0.16, -0.18]] as const) {
+    pawParts.push(new THREE.BoxGeometry(0.22, 0.12, 0.13).translate(px, 0.06, pz));
+  }
+  g.add(new THREE.Mesh(mergeGeometries(pawParts)!, pinkMat));
+
+  // Long wavy pink rat tail curving out toward the opposite side of the lane (~1.15 m long!)
+  const tailCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.48, 0.26, 0.0),
+    new THREE.Vector3(-0.78, 0.16, -0.14),
+    new THREE.Vector3(-1.05, 0.11, 0.12),
+    new THREE.Vector3(-1.32, 0.14, -0.08),
+    new THREE.Vector3(-1.55, 0.20, 0.05),
+  ]);
+  const tail = new THREE.Mesh(new THREE.TubeGeometry(tailCurve, 18, 0.045, 7, false), pinkMat);
+  g.add(tail);
+
+  // center nose-to-tail span across the 2.5 m lane so it never clips into adjacent lanes
+  for (const child of g.children) child.position.x += 0.16;
+
+  return g;
 }
 
 /** A wedge: 0 m high at the near end (+z), the train's height at the far end (-z). */

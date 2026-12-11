@@ -5,7 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
 <meta name="theme-color" content="#2f6fb8" />
 <meta name="description" content="Joc de curses infinites en 3D" />
+<link rel="icon" type="image/png" href="./favicon.png" />
 <link rel="icon" href="./favicon.ico" />
+<link rel="apple-touch-icon" href="./favicon.png" />
 <title>Subway Run Edifici IE Sala i Badrinas</title>
 <!--BOOT-MANIFEST-->
 <style>
@@ -79,22 +81,29 @@ button{font:inherit;color:inherit}
 .ghost{border:1px solid var(--line);border-radius:14px;padding:11px;font-size:16px;font-weight:700;background:transparent;cursor:pointer}
 .ctrl{margin:0;font-size:13px;opacity:.8;line-height:1.5}
 .row{display:flex;gap:8px;justify-content:center}
+.char-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.char-btn{display:flex;align-items:center;justify-content:center;gap:8px;border:1.5px solid var(--line);background:rgba(255,255,255,.07);border-radius:14px;padding:8px 10px;font-size:15px;font-weight:800;cursor:pointer;transition:background .15s,border-color .15s}
+.char-btn.on{background:rgba(30,168,75,.28);border-color:#ffd25e;box-shadow:0 0 0 1px rgba(255,210,94,.45)}
+.dot{width:14px;height:14px;border-radius:50%;flex:0 0 auto;border:2px solid rgba(255,255,255,.85)}
+.dot.boy{background:linear-gradient(135deg,#1ea84b 50%,#ff162a 50%)}
+.dot.girl{background:linear-gradient(135deg,#d4ae6a 50%,#ffd212 50%)}
 .chip{display:flex;align-items:center;gap:6px;border:1px solid var(--line);background:rgba(255,255,255,.06);border-radius:999px;padding:7px 14px;font-size:14px;cursor:pointer}
 .chip svg{width:18px;height:18px;fill:currentColor}
 .badge{display:none;align-self:center;background:var(--red);border-radius:999px;padding:4px 14px;font-weight:900;animation:pop .5s ease-out 2}
 .badge.on{display:block}
 button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 @media (max-aspect-ratio:5/4){
-  .screen.start .panel{padding:13px 16px 12px;gap:7px;border-radius:20px}
-  .screen.start .brand-badge{padding:4px 10px;border-radius:10px}
-  .screen.start .brand-badge img{height:32px}
-  .screen.start .panel h1{font-size:clamp(18px,5vw,24px)}
-  .screen.start .tag{margin:-3px 0 0;font-size:13px}
-  .screen.start .stats div{padding:6px}
-  .screen.start .stats b{font-size:18px}
-  .screen.start .big{padding:11px;font-size:18px}
-  .screen.start .ctrl{font-size:12px;line-height:1.35}
-  .screen.start .chip{padding:6px 12px;font-size:13px}
+  .screen.start .panel{padding:11px 14px 10px;gap:6px;border-radius:20px}
+  .screen.start .brand-badge{padding:3px 9px;border-radius:10px}
+  .screen.start .brand-badge img{height:30px}
+  .screen.start .panel h1{font-size:clamp(18px,4.9vw,23px)}
+  .screen.start .tag{margin:-2px 0 0;font-size:12.5px}
+  .screen.start .stats div{padding:5px}
+  .screen.start .stats b{font-size:17px}
+  .screen.start .char-btn{padding:6px 8px;font-size:13.5px}
+  .screen.start .big{padding:10px;font-size:17px}
+  .screen.start .ctrl{font-size:11.5px;line-height:1.3}
+  .screen.start .chip{padding:5px 11px;font-size:12.5px}
 }
 @media (min-aspect-ratio:5/4){
   .screen.start{align-items:center;justify-content:flex-end;padding:16px calc(5vw + env(safe-area-inset-right)) 16px 16px}

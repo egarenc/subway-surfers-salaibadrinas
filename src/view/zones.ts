@@ -97,13 +97,13 @@ function boxMesh(w: number, h: number, d: number, mat: THREE.Material, x = 0, y 
   return m;
 }
 
-/** Prefabricated school barrack prototype facing +X (street side when placed on left). */
-function makeBarrackProto(twoStory: boolean, tex: THREE.Texture) {
+/** Prefabricated single-story school barrack prototype facing +X (street side when placed on left). */
+function makeBarrackProto(tex: THREE.Texture) {
   const g = new THREE.Group();
-  g.name = twoStory ? 'barrack2' : 'barrack1';
-  const depth = twoStory ? 4.6 : 4.2;
-  const height = twoStory ? 6.0 : 3.1;
-  const length = twoStory ? 11.6 : 10.8;
+  g.name = 'barrack1';
+  const depth = 4.2;
+  const height = 3.1;
+  const length = 11.2;
   const bodyMat = new THREE.MeshLambertMaterial({ color: 0xe3e7ec });
   const trimMat = new THREE.MeshLambertMaterial({ color: 0x3d6385 });
   const roofMat = new THREE.MeshLambertMaterial({ color: 0x9aa4ae });
@@ -117,27 +117,16 @@ function makeBarrackProto(twoStory: boolean, tex: THREE.Texture) {
   ])!;
   g.add(new THREE.Mesh(blocks, new THREE.MeshLambertMaterial({ color: 0x7d8084 })));
 
-  // main prefab box
+  // main single-story prefab module
   g.add(boxMesh(depth, height, length, bodyMat, 0, 0.28 + height / 2, 0));
   // textured classroom facade facing +X
   const face = new THREE.Mesh(new THREE.PlaneGeometry(length, height), faceMat);
   face.rotation.y = Math.PI / 2;
   face.position.set(depth / 2 + 0.03, 0.28 + height / 2, 0);
   g.add(face);
-  // roof cap & steel beam rim
+  // roof cap, steel beam rim & rooftop AC unit
   g.add(boxMesh(depth + 0.2, 0.24, length + 0.2, trimMat, 0, 0.28 + height + 0.12, 0));
   g.add(boxMesh(depth - 0.6, 0.45, 1.4, roofMat, -0.3, 0.28 + height + 0.45, -2.0));
-  if (twoStory) {
-    // exterior metal walkway / railing on second floor
-    const rail = mergeGeometries([
-      new THREE.BoxGeometry(0.9, 0.12, length).translate(depth / 2 + 0.45, 0.28 + height / 2, 0),
-      new THREE.BoxGeometry(0.08, 0.08, length).translate(depth / 2 + 0.88, 0.28 + height / 2 + 0.95, 0),
-      new THREE.BoxGeometry(0.08, 0.95, 0.08).translate(depth / 2 + 0.88, 0.28 + height / 2 + 0.48, -length / 2 + 0.2),
-      new THREE.BoxGeometry(0.08, 0.95, 0.08).translate(depth / 2 + 0.88, 0.28 + height / 2 + 0.48, 0),
-      new THREE.BoxGeometry(0.08, 0.95, 0.08).translate(depth / 2 + 0.88, 0.28 + height / 2 + 0.48, length / 2 - 0.2),
-    ])!;
-    g.add(new THREE.Mesh(rail, trimMat));
-  }
   return g;
 }
 
@@ -392,7 +381,6 @@ function makeArchProto(name: string, tex: THREE.Texture, faceBack = false) {
 export class ZoneScenery {
   private pools: Instanced[] = [];
   private barrack1: Instanced;
-  private barrack2: Instanced;
   private schoolFence: Instanced;
   private treeRound: Instanced;
   private treePine: Instanced;
@@ -429,8 +417,7 @@ export class ZoneScenery {
     const sPar = signTexture('parcela');
     this.signAssets.push({ kind: 'barracones', ...sBar }, { kind: 'parcela', ...sPar });
 
-    this.barrack1 = add(makeBarrackProto(false, barrackTexture(false)), 72);
-    this.barrack2 = add(makeBarrackProto(true, barrackTexture(true)), 48);
+    this.barrack1 = add(makeBarrackProto(barrackTexture()), 100);
     this.schoolFence = add(makeSchoolFenceProto(), 120, { cast: false });
     this.treeRound = add(makeRoundTreeProto(barkMat, treeLeafMat), 220, { colors: true });
     this.treePine = add(makePineTreeProto(barkMat, pineLeafMat), 150, { colors: true });
@@ -497,9 +484,9 @@ export class ZoneScenery {
     if (start <= -14) {
       // School entrance gantry behind the runner facing the title camera (-Z)
       this.place(this.startArch, 0, 0, zOf(-22));
-      // Transverse two-story & one-story barracks closing the back of the schoolyard
+      // Transverse ground-floor barracks closing the back of the schoolyard
       if (menu || dMin <= -48) {
-        this.place(this.barrack2, 0, 0, zOf(-38), Math.PI / 2);
+        this.place(this.barrack1, 0, 0, zOf(-38), Math.PI / 2);
         this.place(this.barrack1, -13.5, 0, zOf(-42), Math.PI / 2);
         this.place(this.barrack1, 13.5, 0, zOf(-42), Math.PI / 2);
         // Dense park woodland framing the horizon behind the schoolyard barracks
@@ -545,7 +532,7 @@ export class ZoneScenery {
       this.place(this.schoolFence, SIDEWALK_OUT + 0.15, 0, z, Math.PI);
     }
 
-    // prefabricated school barracks (1 and 2 floors) set behind the yard fence, with park trees around them
+    // prefabricated single-story (ground-floor) school barracks set behind the yard fence, with park trees around them
     const b0 = Math.floor(start / 15) * 15;
     for (let d = b0; d < end; d += 15) {
       const slot = Math.round(d / 15);
@@ -554,10 +541,9 @@ export class ZoneScenery {
         const rot = side < 0 ? 0 : Math.PI;
         const z = zOf(d);
         if (d >= -36 && h < 0.76) {
-          const two = h > 0.44;
-          const depth = two ? 4.6 : 4.2;
+          const depth = 4.2;
           const x = side * (SIDEWALK_OUT + 1.4 + depth / 2);
-          this.place(two ? this.barrack2 : this.barrack1, x, 0, z, rot);
+          this.place(this.barrack1, x, 0, z, rot);
         } else {
           // open schoolyard corner or deep background park trees
           const x = side * (SIDEWALK_OUT + 3.2);

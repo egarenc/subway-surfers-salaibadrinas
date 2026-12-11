@@ -581,3 +581,113 @@ export function signTexture(kind: SignKind) {
   const tx = tex(c, false);
   return { texture: tx, canvas: c };
 }
+
+/** Subtle greyish-brown fur texture for the schoolyard rat obstacle. */
+export function ratFurTexture() {
+  const S = 128;
+  const { c, g } = canvas(S, S);
+  g.fillStyle = '#756c66';
+  g.fillRect(0, 0, S, S);
+  for (let i = 0; i < 420; i++) {
+    g.fillStyle = rnd() > 0.5 ? 'rgba(90,82,76,0.45)' : 'rgba(148,139,130,0.4)';
+    g.fillRect(rnd() * S, rnd() * S, 2 + rnd() * 4, 4 + rnd() * 8);
+  }
+  return tex(c);
+}
+
+/** Very light brown / dark-blonde hair texture with fine golden strands for the girl's crown and long twin braids. */
+export function hairTexture() {
+  const S = 128;
+  const { c, g } = canvas(S, S);
+  g.fillStyle = '#d4ae6a';
+  g.fillRect(0, 0, S, S);
+  for (let i = 0; i < 220; i++) {
+    g.fillStyle = rnd() > 0.45 ? 'rgba(242,216,154,0.48)' : 'rgba(166,125,64,0.36)';
+    g.fillRect(rnd() * S, rnd() * S, 2 + rnd() * 2.5, 24 + rnd() * 48);
+  }
+  return tex(c);
+}
+
+/** Clones the GLB face atlas and replaces the neutral mouth slot (U 0.59..0.71) with a bright wide smile. */
+export function girlFaceTexture(origTex: THREE.Texture): THREE.CanvasTexture {
+  const img = origTex.image as HTMLImageElement | HTMLCanvasElement | ImageBitmap;
+  const W = img.width || 1024;
+  const H = img.height || 128;
+  const { c, g } = canvas(W, H);
+  g.drawImage(img, 0, 0, W, H);
+
+  // Mouth mesh (h_Geo) maps to U[0.5945, 0.7045], V[0.1607, 0.7584]
+  const x0 = Math.floor(W * 0.588);
+  const w = Math.ceil(W * 0.122);
+  g.clearRect(x0, 0, w, H);
+
+  const cx = W * 0.6495;
+  const cy = H * 0.46;
+  const rx = W * 0.044;
+  const ry = H * 0.22;
+
+  // Wide open cheerful smile shape
+  g.save();
+  g.beginPath();
+  g.moveTo(cx - rx, cy - ry * 0.38);
+  g.quadraticCurveTo(cx, cy + ry * 0.12, cx + rx, cy - ry * 0.38);
+  g.quadraticCurveTo(cx + rx * 0.72, cy + ry * 1.18, cx, cy + ry * 1.18);
+  g.quadraticCurveTo(cx - rx * 0.72, cy + ry * 1.18, cx - rx, cy - ry * 0.38);
+  g.closePath();
+
+  // Warm rose-coral lip outline
+  g.lineWidth = Math.max(4, H * 0.055);
+  g.strokeStyle = '#c85a62';
+  g.lineJoin = 'round';
+  g.stroke();
+
+  // Dark warm mouth interior
+  g.fillStyle = '#8a2236';
+  g.fill();
+
+  // Clip inside mouth for bright white upper teeth & cheerful tongue
+  g.clip();
+  g.fillStyle = '#ffffff';
+  g.beginPath();
+  g.moveTo(cx - rx * 0.96, cy - ry * 0.36);
+  g.quadraticCurveTo(cx, cy + ry * 0.10, cx + rx * 0.96, cy - ry * 0.36);
+  g.lineTo(cx + rx * 0.85, cy + ry * 0.38);
+  g.quadraticCurveTo(cx, cy + ry * 0.56, cx - rx * 0.85, cy + ry * 0.38);
+  g.closePath();
+  g.fill();
+
+  g.fillStyle = '#e86878';
+  g.beginPath();
+  g.ellipse(cx, cy + ry * 1.05, rx * 0.52, ry * 0.44, 0, 0, Math.PI * 2);
+  g.fill();
+  g.restore();
+
+  // Crisp smile corner dimples
+  g.strokeStyle = '#733036';
+  g.lineWidth = Math.max(2, H * 0.024);
+  g.lineCap = 'round';
+  g.beginPath();
+  g.moveTo(cx - rx * 1.04, cy - ry * 0.44);
+  g.lineTo(cx - rx * 0.92, cy - ry * 0.30);
+  g.moveTo(cx + rx * 1.04, cy - ry * 0.44);
+  g.lineTo(cx + rx * 0.92, cy - ry * 0.30);
+  g.stroke();
+
+  // Lighten eyebrows (U[0.90, 1.00]) to soft light-brown matching the blonde-brown hair
+  const bx0 = Math.floor(W * 0.895);
+  const bw = W - bx0;
+  const bData = g.getImageData(bx0, 0, bw, H);
+  const d = bData.data;
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 3] > 20) {
+      d[i] = Math.min(255, Math.round(d[i] * 0.45 + 150));
+      d[i + 1] = Math.min(255, Math.round(d[i + 1] * 0.45 + 114));
+      d[i + 2] = Math.min(255, Math.round(d[i + 2] * 0.45 + 64));
+    }
+  }
+  g.putImageData(bData, bx0, 0);
+
+  const tx = tex(c, false);
+  tx.flipY = false;
+  return tx;
+}

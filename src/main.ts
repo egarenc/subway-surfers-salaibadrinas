@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Sim } from './sim/sim';
 import { solve, type Spec } from './sim/track';
 import { World } from './view/world';
+import type { CharacterId } from './view/player';
 import { ZONES, zoneIndexAt } from './view/zones';
 import { parseGLB, fetchBuffer, loadGLTFTexture } from './view/assets';
 import { Audio } from './audio';
@@ -51,16 +52,20 @@ async function main() {
   const coreBuf = await boot.core;
   boot.set(0.92, t('preparing'));
   await nextFrame();
-  const [core, bodyTex] = await Promise.all([
+  const [core, boyTex, girlTex] = await Promise.all([
     parseGLB(coreBuf),
     loadGLTFTexture('assets/player_body.png').catch((e) => { console.warn('player_body', e); return undefined; }),
+    loadGLTFTexture('assets/player_girl_body.png').catch((e) => { console.warn('player_girl_body', e); return undefined; }),
   ]);
   boot.set(0.95);
   await nextFrame();
-  const world = new World(core, { shadowSize: mobile ? 1024 : 2048 }, bodyTex);
+  const world = new World(core, { shadowSize: mobile ? 1024 : 2048 }, { boy: boyTex, girl: girlTex });
   const sim = new Sim(1);
   const audio = new Audio();
   audio.setMuted(load('muted', false));
+  const savedChar = load<string>('char', 'boy');
+  let character: CharacterId = savedChar === 'girl' ? 'girl' : 'boy';
+  world.player.setCharacter(character);
   let best = load('best', 0);
   let bank = load('bank', 0);
   let state: Screen = 'start';
@@ -94,7 +99,15 @@ async function main() {
     home: () => toTitle(true),
     toggleMute,
     langChanged: () => { world.refreshSigns(); },
-  }, audio.muted);
+    selectChar: (c: CharacterId) => {
+      character = c;
+      save('char', c);
+      world.player.setCharacter(c);
+      ui.setCharacter(c);
+      audio.unlock();
+      audio.click();
+    },
+  }, audio.muted, character);
 
   let seed = (Date.now() % 100000) + 1;
   function toTitle(show: boolean) {
