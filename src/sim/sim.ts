@@ -404,12 +404,12 @@ export class Sim {
     this.laneT = 0;
     this.ignoreId = o.id;
     this.ignoreT = 0.35;
-    this.stumble();
+    this.stumble(o);
   }
 
-  private stumble() {
+  private stumble(o?: Ob) {
     if (this.sinceStumble < PLAYER.stumbleWindow && !this.invincible) {
-      this.crash('caught');
+      this.crash(o ? o.kind : 'caught', o);
       return;
     }
     this.sinceStumble = 0;
@@ -426,7 +426,7 @@ export class Sim {
     }
     this.alive = false;
     this.slideT = 0;
-    this.events.push({ type: 'crash', kind, x: this.x, y: this.y });
+    this.events.push({ type: 'crash', kind, x: this.x, y: this.y, obId: o?.id, variant: o?.variant });
   }
 
   private pickups(dt: number) {

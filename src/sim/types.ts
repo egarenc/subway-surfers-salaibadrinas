@@ -46,7 +46,7 @@ export type SimEvent =
   | { type: 'lane'; dir: number }
   | { type: 'bump'; dir: number }
   | { type: 'stumble'; x: number; y: number }
-  | { type: 'crash'; kind: ObKind | 'caught'; x: number; y: number }
+  | { type: 'crash'; kind: ObKind | 'caught'; x: number; y: number; obId?: number; variant?: number }
   | { type: 'coin'; x: number; y: number; streak: number }
   | { type: 'power'; kind: PowerKind; x: number; y: number }
   | { type: 'powerEnd'; kind: PowerKind }

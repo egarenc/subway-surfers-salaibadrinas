@@ -137,45 +137,54 @@ export function glowTexture() {
   return tex(c, false);
 }
 
-/** Power-up cards: a rounded tile with a simple drawn icon. */
+/** Power-up cards: rounded tiles with school-campaign icons (Força AFA, Pati digne, Altaveu ×2). */
 export function powerTexture(kind: 'magnet' | 'shoes' | 'double') {
   const S = 128;
   const { c, g } = canvas(S, S);
-  const bg = { magnet: '#e8414b', shoes: '#2fb36b', double: '#f2a516' }[kind];
-  g.fillStyle = 'rgba(255,255,255,0.95)';
+  const bg = { magnet: '#ee2e31', shoes: '#1ea84b', double: '#f2a516' }[kind];
+  g.fillStyle = 'rgba(255,255,255,0.96)';
   round(g, 4, 4, S - 8, S - 8, 26);
   g.fill();
   g.fillStyle = bg;
   round(g, 12, 12, S - 24, S - 24, 20);
   g.fill();
   g.lineCap = 'round';
+  g.lineJoin = 'round';
   g.strokeStyle = '#fff';
   g.fillStyle = '#fff';
   if (kind === 'magnet') {
-    g.lineWidth = 18;
+    // Heart + magnetic wave representing "Força de l'AFA" (families united attracting bricks)
     g.beginPath();
-    g.arc(64, 60, 26, Math.PI, 0, true);
-    g.stroke();
-    g.beginPath(); g.moveTo(38, 60); g.lineTo(38, 88); g.moveTo(90, 60); g.lineTo(90, 88); g.stroke();
-    g.strokeStyle = '#2a2a2a';
-    g.lineWidth = 18;
-    g.lineCap = 'butt';
-    g.beginPath(); g.moveTo(38, 84); g.lineTo(38, 98); g.moveTo(90, 84); g.lineTo(90, 98); g.stroke();
-  } else if (kind === 'shoes') {
-    g.beginPath();
-    g.moveTo(30, 70); g.lineTo(30, 40); g.lineTo(52, 40); g.quadraticCurveTo(60, 58, 96, 62);
-    g.quadraticCurveTo(104, 64, 102, 74); g.lineTo(30, 74); g.closePath();
+    g.moveTo(64, 92);
+    g.bezierCurveTo(30, 70, 30, 42, 48, 42);
+    g.bezierCurveTo(56, 42, 61, 48, 64, 54);
+    g.bezierCurveTo(67, 48, 72, 42, 80, 42);
+    g.bezierCurveTo(98, 42, 98, 70, 64, 92);
+    g.closePath();
     g.fill();
-    g.strokeStyle = '#fff';
-    g.lineWidth = 6;
+    g.lineWidth = 5;
+    g.beginPath(); g.arc(64, 64, 40, -Math.PI * 0.8, -Math.PI * 0.2); g.stroke();
+  } else if (kind === 'shoes') {
+    // Jumping sneaker + upward arrow ("Pati digne")
     g.beginPath();
-    for (let i = 0; i < 4; i++) { g.moveTo(44, 82 + i * 6); g.lineTo(84, 85 + i * 6); }
+    g.moveTo(28, 86); g.lineTo(28, 60); g.lineTo(48, 60); g.quadraticCurveTo(58, 74, 96, 78);
+    g.quadraticCurveTo(104, 80, 102, 90); g.lineTo(28, 90); g.closePath();
+    g.fill();
+    g.lineWidth = 8;
+    g.beginPath();
+    g.moveTo(64, 54); g.lineTo(64, 28);
+    g.moveTo(50, 40); g.lineTo(64, 26); g.lineTo(78, 40);
     g.stroke();
   } else {
-    g.font = 'bold 64px system-ui, sans-serif';
+    // Megaphone + ×2 ("Altaveu ×2")
+    g.beginPath();
+    g.moveTo(28, 56); g.lineTo(62, 40); g.lineTo(62, 78); g.lineTo(28, 64); g.closePath();
+    g.fill();
+    g.fillRect(34, 64, 10, 20);
+    g.font = '900 34px system-ui, sans-serif';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.fillText('×2', 64, 68);
+    g.fillText('×2', 88, 60);
   }
   return tex(c, false);
 }
@@ -902,6 +911,157 @@ export function politicianFaceTexture() {
   g.stroke();
 
   return tex(c, false);
+}
+
+/** Warm glowing terracotta-gold building brick texture replacing generic coins. */
+export function brickTexture() {
+  const S = 128;
+  const { c, g } = canvas(S, S);
+  const gr = g.createLinearGradient(0, 0, 0, S);
+  gr.addColorStop(0, '#f38c47');
+  gr.addColorStop(0.5, '#d95b2b');
+  gr.addColorStop(1, '#a93b1a');
+  g.fillStyle = gr;
+  g.fillRect(0, 0, S, S);
+  for (let i = 0; i < 240; i++) {
+    g.fillStyle = rnd() > 0.5 ? 'rgba(255,220,160,0.22)' : 'rgba(90,25,10,0.18)';
+    g.fillRect(rnd() * S, rnd() * S, 3, 2);
+  }
+  g.strokeStyle = 'rgba(255,224,150,0.65)';
+  g.lineWidth = 6;
+  g.strokeRect(5, 5, S - 10, S - 10);
+  g.fillStyle = 'rgba(110,32,12,0.45)';
+  for (const x of [34, 64, 94]) {
+    g.beginPath(); g.arc(x, 64, 10, 0, Math.PI * 2); g.fill();
+  }
+  return tex(c, false);
+}
+
+/** Bilingual side textures for the 3 themed vehicles replacing subway trains:
+ *  'truck' = halted construction truck, 'container' = temporary barrack module, 'bus' = school bus. */
+export type VehicleKind = 'truck' | 'container' | 'bus';
+
+export function drawVehicleSide(c: HTMLCanvasElement, kind: VehicleKind) {
+  const g = c.getContext('2d') as CanvasRenderingContext2D;
+  const W = c.width, H = c.height;
+  g.clearRect(0, 0, W, H);
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+
+  if (kind === 'truck') {
+    g.fillStyle = '#f3f5f8';
+    g.fillRect(0, 0, W, H);
+    g.fillStyle = 'rgba(40,55,75,0.08)';
+    for (let x = 0; x < W; x += 28) g.fillRect(x, 0, 3, H);
+    g.fillStyle = '#f2b705';
+    g.fillRect(0, H - 36, W, 36);
+    g.fillStyle = '#1f2124';
+    for (let x = -36; x < W + 36; x += 52) {
+      g.beginPath(); g.moveTo(x, H - 36); g.lineTo(x + 26, H - 36); g.lineTo(x + 8, H); g.lineTo(x - 18, H); g.closePath(); g.fill();
+    }
+    g.fillStyle = '#e58e1a';
+    g.fillRect(0, 0, W, 20);
+    g.fillStyle = '#d92632';
+    g.fillRect(28, 38, W - 56, 76);
+    g.fillStyle = '#ffffff';
+    g.font = '900 48px system-ui, sans-serif';
+    g.fillText(t('truckLine1'), W / 2, 78, W - 80);
+    g.fillStyle = '#181e2c';
+    g.font = '900 38px system-ui, sans-serif';
+    g.fillText(t('truckLine2'), W / 2, 166, W - 80);
+  } else if (kind === 'container') {
+    g.fillStyle = '#e5e9ee';
+    g.fillRect(0, 0, W, H);
+    g.fillStyle = 'rgba(60,75,90,0.14)';
+    for (let x = 0; x < W; x += 22) g.fillRect(x, 0, 2, H);
+    g.fillStyle = '#3b6387';
+    g.fillRect(0, 0, W, 24);
+    g.fillRect(0, H - 24, W, 24);
+    for (const wx of [26, W - 114]) {
+      g.fillStyle = '#6c7a88';
+      g.fillRect(wx - 4, 42, 92, 64);
+      g.fillStyle = '#9ac0db';
+      g.fillRect(wx, 46, 84, 56);
+    }
+    g.fillStyle = '#183266';
+    g.fillRect(132, 38, W - 264, 62);
+    g.fillStyle = '#fff';
+    g.font = '900 24px system-ui, sans-serif';
+    g.fillText(t('containerLine1'), W / 2, 70, W - 284);
+    g.fillStyle = '#ee2e31';
+    g.fillRect(132, 118, W - 264, 58);
+    g.fillStyle = '#fff9db';
+    g.font = '900 28px system-ui, sans-serif';
+    g.fillText(t('containerLine2'), W / 2, 148, W - 284);
+  } else {
+    g.fillStyle = '#f5be22';
+    g.fillRect(0, 0, W, H);
+    g.fillStyle = '#243448';
+    g.fillRect(0, 26, W, 84);
+    for (let i = 0; i < 6; i++) {
+      const wx = 16 + i * 82;
+      const gr = g.createLinearGradient(wx, 34, wx, 102);
+      gr.addColorStop(0, '#5a8ab0');
+      gr.addColorStop(1, '#2f4e6b');
+      g.fillStyle = gr;
+      g.fillRect(wx, 34, 68, 68);
+    }
+    g.fillStyle = '#183266';
+    g.fillRect(0, 126, W, 52);
+    g.fillStyle = '#ffffff';
+    g.font = '900 32px system-ui, sans-serif';
+    g.fillText(t('busLine1'), W / 2, 152, W - 40);
+    g.fillStyle = '#1ea84b';
+    g.fillRect(0, 186, W, 30);
+    g.fillStyle = '#ffffff';
+    g.font = '800 20px system-ui, sans-serif';
+    g.fillText(t('busLine2'), W / 2, 202, W - 40);
+  }
+}
+
+export function vehicleSideTexture(kind: VehicleKind) {
+  const { c } = canvas(512, 256);
+  drawVehicleSide(c, kind);
+  const tx = tex(c, false);
+  return { texture: tx, canvas: c };
+}
+
+/** Glowing holographic sign floating inside the fenced plot next to the future school silhouette. */
+export function drawHologramSign(c: HTMLCanvasElement) {
+  const g = c.getContext('2d') as CanvasRenderingContext2D;
+  const W = c.width, H = c.height;
+  g.clearRect(0, 0, W, H);
+  g.fillStyle = 'rgba(10, 42, 84, 0.86)';
+  round(g, 8, 8, W - 16, H - 16, 28);
+  g.fill();
+  g.strokeStyle = '#5ee6ff';
+  g.lineWidth = 8;
+  round(g, 8, 8, W - 16, H - 16, 28);
+  g.stroke();
+
+  const cols = ['#c8d92d', '#ee2e31', '#00a8e8', '#f5dc00'];
+  const sw = (W - 80) / 4;
+  for (let i = 0; i < 4; i++) {
+    g.fillStyle = cols[i];
+    g.fillRect(40 + i * sw, 28, sw + 1, 10);
+  }
+
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillStyle = '#ffffff';
+  g.font = '900 36px system-ui, sans-serif';
+  g.fillText(t('hologramLine1'), W / 2, 104, W - 56);
+
+  g.fillStyle = '#7bf0ff';
+  g.font = '800 28px system-ui, sans-serif';
+  g.fillText(t('hologramLine2'), W / 2, 166, W - 56);
+}
+
+export function hologramSignTexture() {
+  const { c } = canvas(512, 224);
+  drawHologramSign(c);
+  const tx = tex(c, false);
+  return { texture: tx, canvas: c };
 }
 
 /** Very light brown / dark-blonde hair texture with fine golden strands for the girl's crown and long twin braids. */

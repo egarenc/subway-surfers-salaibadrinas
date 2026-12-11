@@ -1,4 +1,4 @@
-// The DOM layer: title screen, HUD, pause and result screens. Plain elements, no framework.
+// The DOM layer: title screen, HUD, pause, result screens, share action, and Info AFA modal. Plain elements, no framework.
 import { t, getLang, setLang, LANGS, LANG_LABEL, type Key } from './i18n';
 import type { PowerKind } from './sim/types';
 import type { CharacterId } from './view/player';
@@ -16,13 +16,18 @@ export interface UIHandlers {
   selectChar(c: CharacterId): void;
 }
 
+const SHARE_URL = 'https://egarenc.github.io/subway-surfers-salaibadrinas/';
+const BUILDING_GOAL = 500;
+
 const ICON = {
   pause: '<svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>',
   sound: '<svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   muted: '<svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9l5 6M21 9l-5 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   coin: '<span class="coin-ico"></span>',
+  share: '<svg viewBox="0 0 24 24"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7a3.3 3.3 0 0 0 0-1.39l7.05-4.11A3 3 0 1 0 15 5a2.9 2.9 0 0 0 .04.49L8 9.6a3 3 0 1 0 0 4.8l7.12 4.16A2.9 2.9 0 1 0 18 16.08z"/></svg>',
+  info: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><rect x="11" y="10" width="2" height="7" rx="1"/><circle cx="12" cy="7" r="1.2"/></svg>',
 };
-const POWER_ICON: Record<PowerKind, string> = { magnet: 'U', shoes: '⇧', double: '×2' };
+const POWER_ICON: Record<PowerKind, string> = { magnet: '♥', shoes: '⇧', double: '×2' };
 
 export class UI {
   root: HTMLElement;
@@ -36,6 +41,8 @@ export class UI {
   private zoneStep = 1;
   private zoneTotal = 6;
   private zoneGoal = false;
+  private overKey: Key = 'over';
+  private lastResult = { score: 0, coins: 0, distance: 0, best: 0, bank: 0, newBest: false };
   private last = { score: -1, coins: -1, mult: -1, power: '' };
 
   constructor(root: HTMLElement, h: UIHandlers, muted: boolean, character: CharacterId = 'boy') {
@@ -71,6 +78,7 @@ export class UI {
           <div class="row">
             <button class="chip" id="btn-lang"></button>
             <button class="chip" id="btn-mute2"></button>
+            <button class="chip" id="btn-info">${ICON.info}<span data-k="infoBtn"></span></button>
           </div>
         </div>
       </section>
@@ -87,8 +95,13 @@ export class UI {
       </section>
       <section class="screen over" id="s-over">
         <div class="panel">
-          <h2 data-k="over"></h2>
+          <h2 id="over-title"></h2>
           <div class="badge" id="newbest" data-k="newBest"></div>
+          <p class="bricks-msg" id="bricks-msg"></p>
+          <div class="bprog">
+            <div class="bprog-head"><span data-k="buildingProgress"></span><span id="bprog-pct">0%</span></div>
+            <div class="bprog-bar"><i id="bprog-fill"></i></div>
+          </div>
           <div class="result">
             <div><small data-k="score"></small><b id="r-score">0</b></div>
             <div><small data-k="coins"></small><b id="r-coins">0</b></div>
@@ -96,8 +109,26 @@ export class UI {
             <div><small data-k="best"></small><b id="r-best">0</b></div>
             <div class="wide"><small data-k="zoneReached"></small><b id="r-zone"></b></div>
           </div>
+          <button class="share-btn" id="btn-share" type="button">${ICON.share}<span id="share-lbl" data-k="shareBtn"></span></button>
           <button class="big" id="btn-again" data-k="again"></button>
-          <button class="ghost" id="btn-home2" data-k="home"></button>
+          <div class="row">
+            <button class="chip" id="btn-home2" data-k="home"></button>
+            <button class="chip" id="btn-info2">${ICON.info}<span data-k="infoBtn"></span></button>
+          </div>
+        </div>
+      </section>
+      <section class="screen info" id="s-info">
+        <div class="panel info-panel">
+          <div class="brand-badge"><img src="./assets/logo-afa.png" alt="AFA Sala &amp; Badrinas" /></div>
+          <h2 data-k="infoTitle"></h2>
+          <p class="info-lead" data-k="infoLead"></p>
+          <ul class="info-list">
+            <li data-k="infoP1"></li>
+            <li data-k="infoP2"></li>
+            <li data-k="infoP3"></li>
+          </ul>
+          <p class="info-foot" data-k="infoFoot"></p>
+          <button class="big" id="btn-info-close" data-k="close"></button>
         </div>
       </section>`;
     root.querySelectorAll<HTMLElement>('[id]').forEach((e) => (this.el[e.id] = e));
@@ -111,6 +142,11 @@ export class UI {
     tap('btn-again', () => h.restart());
     tap('btn-mute', () => h.toggleMute());
     tap('btn-mute2', () => h.toggleMute());
+    tap('btn-share', () => this.shareResult());
+    tap('btn-info', () => this.showInfo(true));
+    tap('btn-info2', () => this.showInfo(true));
+    tap('btn-info-close', () => this.showInfo(false));
+    this.el['s-info'].addEventListener('click', (e) => { if (e.target === this.el['s-info']) this.showInfo(false); });
     const toggleLang = () => {
       const i = LANGS.indexOf(getLang());
       setLang(LANGS[(i + 1) % LANGS.length]);
@@ -129,6 +165,40 @@ export class UI {
     this.texts();
   }
 
+  get infoOpen() {
+    return this.el['s-info'].classList.contains('on');
+  }
+
+  showInfo(open: boolean) {
+    this.el['s-info'].classList.toggle('on', open);
+    if (open) this.el['btn-info-close'].focus({ preventScroll: true });
+  }
+
+  private async shareResult() {
+    const r = this.lastResult;
+    const text = t('shareText')
+      .replace('{zone}', t(this.zoneKey))
+      .replace('{score}', String(r.score))
+      .replace('{bricks}', String(r.coins));
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: t('title'), text, url: SHARE_URL });
+        return;
+      }
+    } catch {
+      // user cancelled or share unavailable; fall through to clipboard if unsupported
+      if (typeof navigator.share === 'function') return;
+    }
+    try {
+      await navigator.clipboard.writeText(`${text} ${SHARE_URL}`);
+      const lbl = this.el['share-lbl'];
+      lbl.textContent = t('shareCopied');
+      window.setTimeout(() => { lbl.textContent = t('shareBtn'); }, 2200);
+    } catch {
+      window.prompt(t('shareBtn'), `${text} ${SHARE_URL}`);
+    }
+  }
+
   texts() {
     document.documentElement.lang = getLang();
     document.title = t('title');
@@ -138,6 +208,8 @@ export class UI {
     this.el['btn-lang'].textContent = langLabel;
     this.el['btn-lang-pause'].textContent = langLabel;
     this.el['btn-pause'].setAttribute('aria-label', t('paused'));
+    this.el['over-title'].textContent = t(this.overKey);
+    this.el['bricks-msg'].textContent = t('bricksSummary').replace('{n}', String(this.lastResult.coins));
     this.setMuted(this.muted);
     this.renderZone();
     this.last.power = '';
@@ -175,6 +247,7 @@ export class UI {
   show(s: Screen) {
     this.screen = s;
     this.root.dataset.screen = s;
+    this.showInfo(false);
     for (const k of ['start', 'pause', 'over'] as const) this.el['s-' + k].classList.toggle('on', s === k);
     this.el.hud.classList.toggle('on', s === 'play' || s === 'pause');
     if (s !== 'play') this.hint('');
@@ -238,7 +311,14 @@ export class UI {
     e.className = 'flash ' + kind;
   }
 
-  result(r: { score: number; coins: number; distance: number; best: number; newBest: boolean; zoneKey?: Key }) {
+  result(r: { score: number; coins: number; distance: number; best: number; bank: number; newBest: boolean; zoneKey?: Key; overKey?: Key }) {
+    this.lastResult = r;
+    this.overKey = r.overKey || 'over';
+    this.el['over-title'].textContent = t(this.overKey);
+    this.el['bricks-msg'].textContent = t('bricksSummary').replace('{n}', String(r.coins));
+    const pct = Math.min(100, Math.round((r.bank / BUILDING_GOAL) * 100));
+    this.el['bprog-pct'].textContent = `${pct}% (${r.bank}/${BUILDING_GOAL})`;
+    this.el['bprog-fill'].style.width = `${pct}%`;
     this.el['r-score'].textContent = String(r.score);
     this.el['r-coins'].textContent = String(r.coins);
     this.el['r-dist'].textContent = r.distance + ' ' + t('meters');

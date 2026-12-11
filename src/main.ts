@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { Sim } from './sim/sim';
 import { solve, type Spec } from './sim/track';
-import { World } from './view/world';
+import { World, crashMessageKey } from './view/world';
 import type { CharacterId } from './view/player';
 import { ZONES, zoneIndexAt } from './view/zones';
 import { parseGLB, fetchBuffer, loadGLTFTexture } from './view/assets';
@@ -149,6 +149,7 @@ async function main() {
   }
   function onAction(a: Action) {
     if (a === 'mute') { toggleMute(); return; }
+    if (ui.infoOpen) { if (a === 'pause' || a === 'confirm') ui.showInfo(false); return; }
     if (state === 'start') { if (a === 'up' || a === 'confirm') play(); return; }
     if (state === 'over') { if ((a === 'up' || a === 'confirm') && overTimer > 0.6) { toTitle(false); play(); } return; }
     if (state === 'pause') { if (a === 'pause' || a === 'confirm') resume(); return; }
@@ -184,7 +185,8 @@ async function main() {
         if (newBest) { best = score; save('best', best); }
         bank += sim.coins;
         save('bank', bank);
-        ui.result({ score, coins: sim.coins, distance: Math.floor(sim.d), best, newBest, zoneKey: ZONES[currentZone].key });
+        const overKey = crashMessageKey(ev.kind, ev.obId, ev.variant);
+        ui.result({ score, coins: sim.coins, distance: Math.floor(sim.d), best, bank, newBest, zoneKey: ZONES[currentZone].key, overKey });
         overTimer = 0;
         break;
       }

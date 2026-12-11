@@ -10,7 +10,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { Instanced } from './pools';
 import {
   barrackTexture, industrialTexture, houseTexture, roofTileTexture, metalFenceTexture,
-  barkTexture, foliageTexture, signTexture, drawSign, type SignKind,
+  barkTexture, foliageTexture, signTexture, drawSign, hologramSignTexture, drawHologramSign, type SignKind,
 } from './textures';
 import type { Key } from '../i18n';
 
@@ -376,6 +376,75 @@ function makeArchProto(name: string, tex: THREE.Texture, faceBack = false) {
   return g;
 }
 
+/** Glowing holographic silhouette of the future permanent school building inside the fenced plot,
+ *  crowned with the 3 sawtooth roofs + chimney from the AFA Sala & Badrinas logo. */
+function makeFutureSchoolHologramProto(signTex: THREE.Texture) {
+  const g = new THREE.Group();
+  g.name = 'futureSchool';
+
+  const holoBodyMat = new THREE.MeshBasicMaterial({ color: 0x3ad5ff, transparent: true, opacity: 0.32, depthWrite: false });
+  const holoEdgeMat = new THREE.MeshBasicMaterial({ color: 0xbbf4ff, transparent: true, opacity: 0.78, depthWrite: false });
+  const winMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false });
+  const signMat = new THREE.MeshBasicMaterial({ map: signTex, transparent: true, side: THREE.DoubleSide });
+
+  const W = 9.0, H = 7.4, L = 18.0;
+  // Translucent glowing 2-story school massing
+  const body = new THREE.Mesh(new THREE.BoxGeometry(W, H, L), holoBodyMat);
+  body.position.set(0, H / 2 + 0.3, 0);
+  g.add(body);
+
+  // Glowing structural wireframe edges (beams along corners & floor division)
+  const beam = 0.16;
+  const edgeParts: THREE.BufferGeometry[] = [
+    // vertical corner columns
+    new THREE.BoxGeometry(beam, H, beam).translate(-W / 2, H / 2 + 0.3, -L / 2),
+    new THREE.BoxGeometry(beam, H, beam).translate(W / 2, H / 2 + 0.3, -L / 2),
+    new THREE.BoxGeometry(beam, H, beam).translate(-W / 2, H / 2 + 0.3, L / 2),
+    new THREE.BoxGeometry(beam, H, beam).translate(W / 2, H / 2 + 0.3, L / 2),
+    // horizontal perimeter bands (base, 1st floor, roofline)
+    ...[0.35, H / 2 + 0.3, H + 0.3].flatMap((y) => [
+      new THREE.BoxGeometry(beam, beam, L).translate(W / 2, y, 0),
+      new THREE.BoxGeometry(beam, beam, L).translate(-W / 2, y, 0),
+      new THREE.BoxGeometry(W, beam, beam).translate(0, y, -L / 2),
+      new THREE.BoxGeometry(W, beam, beam).translate(0, y, L / 2),
+    ]),
+  ];
+  g.add(new THREE.Mesh(mergeGeometries(edgeParts)!, holoEdgeMat));
+
+  // Glowing classroom windows facing +X (toward the street)
+  const winParts: THREE.BufferGeometry[] = [];
+  for (const fy of [2.1, 5.4]) {
+    for (let z = -6.5; z <= 6.5; z += 3.25) {
+      winParts.push(new THREE.BoxGeometry(0.1, 1.5, 2.2).translate(W / 2 + 0.05, fy, z));
+    }
+  }
+  g.add(new THREE.Mesh(mergeGeometries(winParts)!, winMat));
+
+  // Signature AFA logo crown: 3 coloured translucent sawtooth roofs (lime, red, cyan) + yellow chimney!
+  const roofCols = [0xc8d92d, 0xee2e31, 0x00a8e8];
+  for (let i = 0; i < 3; i++) {
+    const rMat = new THREE.MeshBasicMaterial({ color: roofCols[i], transparent: true, opacity: 0.55, depthWrite: false });
+    const prism = new THREE.CylinderGeometry(0, 2.5, W * 0.94, 3);
+    prism.rotateZ(Math.PI / 2);
+    prism.scale(1, 0.9, 1.15);
+    const m = new THREE.Mesh(prism, rMat);
+    m.position.set(0, H + 1.55, -5.0 + i * 4.4);
+    g.add(m);
+  }
+  const chimMat = new THREE.MeshBasicMaterial({ color: 0xf5dc00, transparent: true, opacity: 0.65, depthWrite: false });
+  const chim = new THREE.Mesh(new THREE.BoxGeometry(1.8, 4.6, 2.0), chimMat);
+  chim.position.set(0, H + 2.6, 7.6);
+  g.add(chim);
+
+  // Floating glowing banner above the future building facing +X (street side)
+  const banner = new THREE.Mesh(new THREE.PlaneGeometry(11.0, 4.8), signMat);
+  banner.rotation.y = Math.PI / 2;
+  banner.position.set(W / 2 + 0.2, H + 5.8, -0.8);
+  g.add(banner);
+
+  return g;
+}
+
 // ------------------------------------------------------------------ ZoneScenery manager
 
 export class ZoneScenery {
@@ -395,8 +464,10 @@ export class ZoneScenery {
   private signParcela: Instanced;
   private startArch: Instanced;
   private goalArch: Instanced;
+  private futureSchool: Instanced;
 
   private signAssets: { kind: SignKind; canvas: HTMLCanvasElement; texture: THREE.CanvasTexture }[] = [];
+  private holoSignAsset: { canvas: HTMLCanvasElement; texture: THREE.CanvasTexture };
 
   constructor(scene: THREE.Scene) {
     const add = (proto: THREE.Object3D, cap: number, opts: { cast?: boolean; receive?: boolean; colors?: boolean } = {}) => {
@@ -439,6 +510,8 @@ export class ZoneScenery {
     this.signParcela = add(makeSignProto('signPar', sPar.texture, 5.2, 2.6, 1.4), 18);
     this.startArch = add(makeArchProto('startArch', sBar.texture, true), 2);
     this.goalArch = add(makeArchProto('goalArch', sPar.texture, false), 2);
+    this.holoSignAsset = hologramSignTexture();
+    this.futureSchool = add(makeFutureSchoolHologramProto(this.holoSignAsset.texture), 6, { cast: false, receive: false });
   }
 
   /** Redraws all 3D campaign signs when the user switches between Catalan and Spanish. */
@@ -447,6 +520,8 @@ export class ZoneScenery {
       drawSign(s.canvas, s.kind);
       s.texture.needsUpdate = true;
     }
+    drawHologramSign(this.holoSignAsset.canvas);
+    this.holoSignAsset.texture.needsUpdate = true;
   }
 
   get allPools(): Instanced[] {
@@ -749,6 +824,17 @@ export class ZoneScenery {
       const side = idx % 2 === 0 ? -1 : 1;
       const rot = side < 0 ? 0 : Math.PI;
       this.place(this.signParcela, side * (SIDEWALK_IN + 1.15), 0, zOf(d), rot);
+    }
+
+    // Glowing holographic silhouette of the future permanent school rising inside the fenced plot!
+    const holoStep = 110;
+    const firstHolo = Math.max(PARCELA_START + 34, Math.floor((start - (PARCELA_START + 34)) / holoStep) * holoStep + (PARCELA_START + 34));
+    for (let d = firstHolo; d < dMax; d += holoStep) {
+      if (d < PARCELA_START + 20) continue;
+      const idx = Math.round((d - PARCELA_START) / holoStep);
+      const side = idx % 2 === 0 ? 1 : -1;
+      const rot = side < 0 ? 0 : Math.PI;
+      this.place(this.futureSchool, side * (SIDEWALK_OUT + 11.5), 0, zOf(d), rot);
     }
   }
 }

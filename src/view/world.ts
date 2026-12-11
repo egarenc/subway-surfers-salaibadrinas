@@ -9,12 +9,13 @@ import { PlayerView, type PlayerTextures } from './player';
 import {
   trackTexture, shoulderTexture, pavingTexture, groundTexture, skyTexture, glowTexture, powerTexture, rampTexture,
   ratFurTexture, plateTopTexture, politicianBubbleTexture, drawPoliticianBubble, specSignTexture, drawSpecSign,
-  politicianSuitTexture, politicianFaceTexture,
+  politicianSuitTexture, politicianFaceTexture, brickTexture, vehicleSideTexture, drawVehicleSide, type VehicleKind,
 } from './textures';
 import { ZoneScenery, ZONES, zoneAt } from './zones';
 import { LANE_W, laneX, CAR_LEN, CAR_GAP, VIEW_AHEAD, OB } from '../config';
 import type { Sim } from '../sim/sim';
-import type { SimEvent, PowerKind, Ob } from '../sim/types';
+import type { SimEvent, PowerKind, Ob, ObKind } from '../sim/types';
+import type { Key } from '../i18n';
 
 const m4 = new THREE.Matrix4();
 const q = new THREE.Quaternion();
@@ -22,7 +23,7 @@ const e = new THREE.Euler();
 const v = new THREE.Vector3();
 const one = new THREE.Vector3(1, 1, 1);
 const sc = new THREE.Vector3();
-const TRAIN_TINTS = [new THREE.Color(1, 1, 1), new THREE.Color(0.7, 0.85, 1), new THREE.Color(1, 0.72, 0.66)];
+const VEHICLE_POOLS: VehicleKind[] = ['truck', 'container', 'bus'];
 const POWER_COLORS: Record<PowerKind, THREE.Color> = {
   magnet: new THREE.Color('#ff5a64'), shoes: new THREE.Color('#3ee08a'), double: new THREE.Color('#ffc23d'),
 };
@@ -47,6 +48,7 @@ export class World {
   private zones: ZoneScenery;
   private bubbleAsset: { canvas: HTMLCanvasElement; texture: THREE.CanvasTexture };
   private specSignAsset: { canvas: HTMLCanvasElement; texture: THREE.CanvasTexture };
+  private vehicleAssets: { kind: VehicleKind; canvas: HTMLCanvasElement; texture: THREE.CanvasTexture }[] = [];
   private fog: THREE.Fog;
   private groundMat!: THREE.MeshLambertMaterial;
   private paveMat!: THREE.MeshLambertMaterial;
@@ -94,7 +96,11 @@ export class World {
     };
     this.bubbleAsset = politicianBubbleTexture();
     this.specSignAsset = specSignTexture();
-    this.pools.train = new Instanced(node('train'), 60, s, { cast: true, receive: true, colors: true });
+    for (const vk of VEHICLE_POOLS) {
+      const va = vehicleSideTexture(vk);
+      this.vehicleAssets.push({ kind: vk, ...va });
+      this.pools[vk] = new Instanced(vehicleMesh(vk, va.texture), 36, s, { cast: true, receive: true });
+    }
     this.pools.low = new Instanced(node('low'), 24, s, { cast: true, receive: true });
     this.pools.rat = new Instanced(ratMesh(), 24, s, { cast: true, receive: true });
     this.pools.plate = new Instanced(plateMesh(), 24, s, { cast: true, receive: true });
@@ -104,12 +110,7 @@ export class World {
     this.pools.specOverhead = new Instanced(specOverheadMesh(this.specSignAsset.texture), 24, s, { cast: true, receive: true });
     this.pools.politician = new Instanced(politicianMesh(this.bubbleAsset.texture), 24, s, { cast: true, receive: true });
     this.pools.ramp = new Instanced(rampMesh(), 16, s, { cast: true, receive: true });
-    const coin = node('coin');
-    coin.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (m.isMesh) (m.material as THREE.MeshLambertMaterial).emissive = new THREE.Color(0x6b4300);
-    });
-    this.coins = new Instanced(coin, 320, s, { cast: false });
+    this.coins = new Instanced(brickMesh(), 320, s, { cast: false });
     const glowMat = new THREE.MeshBasicMaterial({ map: glowTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
     const glow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), glowMat);
     glow.name = 'glow';
@@ -188,6 +189,10 @@ export class World {
     this.bubbleAsset.texture.needsUpdate = true;
     drawSpecSign(this.specSignAsset.canvas);
     this.specSignAsset.texture.needsUpdate = true;
+    for (const va of this.vehicleAssets) {
+      drawVehicleSide(va.canvas, va.kind);
+      va.texture.needsUpdate = true;
+    }
   }
 
   resize(w: number, h: number) {
@@ -236,10 +241,11 @@ export class World {
       if (o.d0 > pd + VIEW_AHEAD || o.d1 < pd - 12) continue;
       const x = laneX(o.lane);
       if (o.kind === 'train' || o.kind === 'mtrain') {
+        const pool = this.pools[VEHICLE_POOLS[o.variant % 3]];
         for (let c = 0; c < o.cars; c++) {
           const dc = o.d0 + c * (CAR_LEN + CAR_GAP) + CAR_LEN / 2;
           m4.makeTranslation(x, 0, zOf(dc));
-          this.pools.train.add(m4, TRAIN_TINTS[o.variant % 3]);
+          pool.add(m4);
         }
         if (o.kind === 'mtrain') movers.push(o);
       } else if (o.kind === 'low') {
@@ -275,19 +281,19 @@ export class World {
       }
     }
     for (const k in this.pools) this.pools[k].end();
-    // coins + glow
+    // bricks + warm glow
     this.coins.begin();
     this.halos.begin();
-    q.setFromEuler(e.set(0, this.time * 3.2, 0));
+    q.setFromEuler(e.set(0.28, this.time * 2.8, 0.14));
     const camQ = this.camera.quaternion;
-    const gold = new THREE.Color(1.0, 0.75, 0.25).multiplyScalar(0.55);
+    const brickGlow = new THREE.Color(1.0, 0.62, 0.25).multiplyScalar(0.5);
     for (const c of sim.coinList) {
       if (c.d > pd + VIEW_AHEAD - 20) continue;
       const z = zOf(c.d);
       m4.compose(v.set(c.x, c.y, z), q, one);
       this.coins.add(m4);
-      m4.compose(v.set(c.x, c.y, z + 0.05), camQ, sc.set(1.5, 1.5, 1.5));
-      this.halos.add(m4, gold);
+      m4.compose(v.set(c.x, c.y, z + 0.05), camQ, sc.set(1.45, 1.45, 1.45));
+      this.halos.add(m4, brickGlow);
     }
     // power-up cards
     for (const k in this.powerCards) this.powerCards[k as PowerKind].begin();
@@ -437,6 +443,141 @@ function obRoll(id: number): number {
   let x = (id | 0) * 374761393;
   x = ((x ^ (x >>> 13)) * 1274126177) | 0;
   return ((x ^ (x >>> 16)) >>> 0) % 100;
+}
+
+/** Maps a crash event to a witty campaign-themed Game Over headline matching the exact visual obstacle hit. */
+export function crashMessageKey(kind: ObKind | 'caught', obId?: number, variant = 0): Key {
+  if (kind === 'politician') return 'crashPolitician';
+  if (kind === 'low' && obId !== undefined) {
+    const r = obRoll(obId);
+    if (r < 44) return 'crashRat';
+    if (r < 88) return 'crashPlate';
+  }
+  if ((kind === 'hurdle' || kind === 'overhead') && obId !== undefined && obRoll(obId) < 68) {
+    return 'crashSpec';
+  }
+  if (kind === 'train' || kind === 'mtrain') {
+    const v = VEHICLE_POOLS[variant % 3];
+    if (v === 'truck') return 'crashTruck';
+    if (v === 'container') return 'crashContainer';
+    return 'crashBus';
+  }
+  return 'over';
+}
+
+/** Glowing ceramic building brick ("maó" / "ladrillo") replacing generic coins. */
+function brickMesh() {
+  const mat = new THREE.MeshLambertMaterial({ map: brickTexture(), emissive: new THREE.Color(0x5a2008) });
+  const m = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.32, 0.36), mat);
+  m.name = 'brick';
+  return m;
+}
+
+/** Themed vehicles matching the exact train hitbox (2.3 m wide × 3.4 m tall × 6.74 m long, walkable flat roof). */
+function vehicleMesh(kind: VehicleKind, sideTex: THREE.Texture) {
+  const g = new THREE.Group();
+  g.name = kind;
+  const W = 2.3, H = 3.4, L = CAR_LEN;
+  const wheelMat = new THREE.MeshLambertMaterial({ color: 0x22252a });
+  const glassMat = new THREE.MeshLambertMaterial({ color: 0x3f6380 });
+  const lightMat = new THREE.MeshBasicMaterial({ color: 0xfff0b3 });
+  const sideMat = new THREE.MeshLambertMaterial({ map: sideTex });
+
+  // 4 chunky wheels along both sides
+  const wheelParts: THREE.BufferGeometry[] = [];
+  for (const sx of [-1, 1]) {
+    for (const wz of [-L * 0.34, L * 0.34]) {
+      const w = new THREE.CylinderGeometry(0.46, 0.46, 0.26, 12);
+      w.rotateZ(Math.PI / 2);
+      w.translate(sx * (W / 2 - 0.08), 0.46, wz);
+      wheelParts.push(w);
+    }
+  }
+  g.add(new THREE.Mesh(mergeGeometries(wheelParts)!, wheelMat));
+
+  if (kind === 'truck') {
+    // Halted construction truck ("OBRES ATURADES"): orange-yellow front cab (+Z) + cargo box up to y = 3.4 m
+    const cabMat = new THREE.MeshLambertMaterial({ color: 0xeb9b1c });
+    const boxMat = new THREE.MeshLambertMaterial({ color: 0xe6eaf0 });
+    const roofMat = new THREE.MeshLambertMaterial({ color: 0xc5ccd4 });
+    // chassis
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(W - 0.14, 0.38, L - 0.15).translate(0, 0.62, 0), wheelMat));
+    // front cab at +Z (facing approaching runner)
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(W - 0.08, 2.35, 1.55).translate(0, 1.98, L / 2 - 0.82), cabMat));
+    // cab windshield & headlights
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(W - 0.36, 0.92, 0.08).translate(0, 2.48, L / 2 - 0.02), glassMat));
+    const lights = mergeGeometries([
+      new THREE.BoxGeometry(0.36, 0.22, 0.08).translate(-0.74, 1.18, L / 2 - 0.02),
+      new THREE.BoxGeometry(0.36, 0.22, 0.08).translate(0.74, 1.18, L / 2 - 0.02),
+    ])!;
+    g.add(new THREE.Mesh(lights, lightMat));
+    // main cargo box (flat roof at y = 3.4 m for clean running on top)
+    const boxLen = L - 1.68;
+    const boxZ = -0.82;
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(W, 2.58, boxLen).translate(0, 2.10, boxZ), boxMat));
+    // flat roof cap extending cleanly across the whole 3.4 m top
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(W, 0.12, L).translate(0, H - 0.06, 0), roofMat));
+    // bilingual protest signs on both sides & front upper brow
+    for (const sx of [-1, 1]) {
+      const p = new THREE.Mesh(new THREE.PlaneGeometry(boxLen - 0.1, 2.42), sideMat);
+      p.rotation.y = sx > 0 ? Math.PI / 2 : -Math.PI / 2;
+      p.position.set(sx * (W / 2 + 0.02), 2.10, boxZ);
+      g.add(p);
+    }
+    const frontSign = new THREE.Mesh(new THREE.PlaneGeometry(W - 0.16, 1.0), sideMat);
+    frontSign.position.set(0, 2.86, L / 2 - 0.03);
+    g.add(frontSign);
+  } else if (kind === 'container') {
+    // Portable school barrack container on flatbed trailer (y = 0..3.4 m)
+    const frameMat = new THREE.MeshLambertMaterial({ color: 0x3b6387 });
+    const bodyMat = new THREE.MeshLambertMaterial({ color: 0xe3e7ec });
+    // flatbed platform
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(W, 0.34, L).translate(0, 0.70, 0), wheelMat));
+    // barrack container body
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(W - 0.04, 2.42, L - 0.16).translate(0, 2.08, 0), bodyMat));
+    // top/bottom steel beams
+    const beams = mergeGeometries([
+      new THREE.BoxGeometry(W, 0.18, L).translate(0, H - 0.09, 0),
+      new THREE.BoxGeometry(W, 0.14, L).translate(0, 0.92, 0),
+    ])!;
+    g.add(new THREE.Mesh(beams, frameMat));
+    for (const sx of [-1, 1]) {
+      const p = new THREE.Mesh(new THREE.PlaneGeometry(L - 0.24, 2.34), sideMat);
+      p.rotation.y = sx > 0 ? Math.PI / 2 : -Math.PI / 2;
+      p.position.set(sx * (W / 2 + 0.01), 2.12, 0);
+      g.add(p);
+    }
+    const endSign = new THREE.Mesh(new THREE.PlaneGeometry(W - 0.18, 1.6), sideMat);
+    endSign.position.set(0, 2.12, L / 2 - 0.06);
+    g.add(endSign);
+  } else {
+    // School bus (Autocar escolar IE Sala i Badrinas)
+    const yellowMat = new THREE.MeshLambertMaterial({ color: 0xf4bd22 });
+    const navyMat = new THREE.MeshLambertMaterial({ color: 0x183266 });
+    const roofMat = new THREE.MeshLambertMaterial({ color: 0xf6f7f9 });
+    // bus body
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(W, 2.72, L - 0.08).translate(0, 1.98, 0), yellowMat));
+    // flat white roof at y = 3.4 m
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(W - 0.08, 0.14, L - 0.14).translate(0, H - 0.07, 0), roofMat));
+    // navy bumper & front grille + panoramic windshield + destination header
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(W + 0.04, 0.42, 0.22).translate(0, 0.80, L / 2 - 0.05), navyMat));
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(W - 0.22, 1.15, 0.08).translate(0, 2.28, L / 2 - 0.01), glassMat));
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(W - 0.34, 0.34, 0.08).translate(0, 3.06, L / 2 - 0.01), navyMat));
+    const lights = mergeGeometries([
+      new THREE.BoxGeometry(0.36, 0.22, 0.08).translate(-0.76, 1.24, L / 2 - 0.01),
+      new THREE.BoxGeometry(0.36, 0.22, 0.08).translate(0.76, 1.24, L / 2 - 0.01),
+    ])!;
+    g.add(new THREE.Mesh(lights, lightMat));
+    // textured sides with windows & IE Sala i Badrinas branding
+    for (const sx of [-1, 1]) {
+      const p = new THREE.Mesh(new THREE.PlaneGeometry(L - 0.18, 2.52), sideMat);
+      p.rotation.y = sx > 0 ? Math.PI / 2 : -Math.PI / 2;
+      p.position.set(sx * (W / 2 + 0.02), 2.00, 0);
+      g.add(p);
+    }
+  }
+
+  return g;
 }
 
 /** Smooth anthropomorphic politician obstacle (~1.88 m standing figure + comic speech bubble):
