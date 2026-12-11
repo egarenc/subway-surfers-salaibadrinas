@@ -56,7 +56,8 @@ export class UI {
       <div class="flash" id="flash"></div>
       <section class="screen start" id="s-start">
         <div class="panel">
-          <h1 data-k="title"></h1>
+          <div class="brand-badge"><img src="./assets/logo-afa.png" alt="AFA Sala &amp; Badrinas" /></div>
+          <h1 class="game-title"><span data-k="titleLine1"></span><span data-k="titleLine2"></span></h1>
           <p class="tag" data-k="tagline"></p>
           <div class="stats"><div><small data-k="best"></small><b id="best">0</b></div><div><small data-k="coinsTotal"></small><b id="bank">0</b></div></div>
           <button class="big" id="btn-play" data-k="play"></button>

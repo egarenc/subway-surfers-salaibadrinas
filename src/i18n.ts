@@ -4,7 +4,7 @@ import { load, save } from './storage';
 export type Lang = 'ca' | 'es';
 const S = {
   ca: {
-    title: 'Subway Run Edifici IE Sala i Badrinas', tagline: 'Dels barracons fins a la parcel·la del futur edifici.', play: 'Jugar', best: 'Rècord', coinsTotal: 'Monedes',
+    title: 'Subway Run Edifici IE Sala i Badrinas', titleLine1: 'Subway Run Edifici', titleLine2: 'IE Sala i Badrinas', tagline: 'Dels barracons fins a la parcel·la del futur edifici.', play: 'Jugar', best: 'Rècord', coinsTotal: 'Monedes',
     ctrlKeys: '← → / A D canviar de carril · ↑ W Espai saltar · ↓ S rodar · Esc pausa',
     ctrlTouch: 'Llisca a esquerra/dreta per canviar de carril · amunt per saltar · avall per rodar',
     tapToStart: 'Toca o prem Espai per començar', paused: 'Pausa', resume: 'Continuar', restart: 'Tornar a començar', home: 'Inici',
@@ -31,7 +31,7 @@ const S = {
     signParcelaClaim: 'IE SALA I BADRINAS · EDIFICI JA!',
   },
   es: {
-    title: 'Subway Run Edifici IE Sala i Badrinas', tagline: 'De los barracones hasta la parcela del futuro edificio.', play: 'Jugar', best: 'Récord', coinsTotal: 'Monedas',
+    title: 'Subway Run Edifici IE Sala i Badrinas', titleLine1: 'Subway Run Edifici', titleLine2: 'IE Sala i Badrinas', tagline: 'De los barracones hasta la parcela del futuro edificio.', play: 'Jugar', best: 'Récord', coinsTotal: 'Monedas',
     ctrlKeys: '← → / A D cambiar de carril · ↑ W Espacio saltar · ↓ S rodar · Esc pausa',
     ctrlTouch: 'Desliza a izquierda/derecha para cambiar de carril · arriba para saltar · abajo para rodar',
     tapToStart: 'Toca o pulsa Espacio para empezar', paused: 'Pausa', resume: 'Continuar', restart: 'Reiniciar', home: 'Inicio',

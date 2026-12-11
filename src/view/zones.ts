@@ -352,13 +352,13 @@ function makeSignProto(name: string, tex: THREE.Texture, w: number, h: number, b
   return g;
 }
 
-/** High overhead entry gantry at the start of the future school plot (no collision; clears all jumps/trains). */
-function makeGoalArchProto(tex: THREE.Texture) {
+/** High overhead entry gantry (used for both the school start arch facing -Z and the plot arrival arch facing +Z). */
+function makeArchProto(name: string, tex: THREE.Texture, faceBack = false) {
   const g = new THREE.Group();
-  g.name = 'goalArch';
+  g.name = name;
   const span = 9.6; // pillars sit safely outside the 3 lanes (lane outer edge is ±3.75 m)
-  const colMat = new THREE.MeshLambertMaterial({ color: 0x3b6387 });
-  const warnMat = new THREE.MeshLambertMaterial({ color: 0xf2b705 });
+  const colMat = new THREE.MeshLambertMaterial({ color: 0x183266 });
+  const warnMat = new THREE.MeshLambertMaterial({ color: faceBack ? 0x1ea84b : 0xf2b705 });
   const backMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
   const faceMat = new THREE.MeshLambertMaterial({ map: tex });
 
@@ -373,11 +373,16 @@ function makeGoalArchProto(tex: THREE.Texture) {
     new THREE.BoxGeometry(0.55, 0.9, 0.55).translate(span / 2, 0.45, 0),
   ])!;
   g.add(new THREE.Mesh(base, warnMat));
-  // high banner hanging from y = 5.45 m to y = 7.45 m (trains are 3.4 m tall)
-  const bw = 7.4, bh = 2.0;
-  g.add(boxMesh(bw, bh, 0.16, backMat, 0, 6.45, 0));
+  const bw = 7.6, bh = 2.2;
+  const y = faceBack ? 5.2 : 6.45;
+  g.add(boxMesh(bw, bh, 0.16, backMat, 0, y, 0));
   const front = new THREE.Mesh(new THREE.PlaneGeometry(bw - 0.08, bh - 0.08), faceMat);
-  front.position.set(0, 6.45, 0.09);
+  if (faceBack) {
+    front.rotation.y = Math.PI;
+    front.position.set(0, y, -0.09);
+  } else {
+    front.position.set(0, y, 0.09);
+  }
   g.add(front);
   return g;
 }
@@ -400,6 +405,7 @@ export class ZoneScenery {
   private metalFence: Instanced;
   private signBarracones: Instanced;
   private signParcela: Instanced;
+  private startArch: Instanced;
   private goalArch: Instanced;
 
   private signAssets: { kind: SignKind; canvas: HTMLCanvasElement; texture: THREE.CanvasTexture }[] = [];
@@ -423,12 +429,12 @@ export class ZoneScenery {
     const sPar = signTexture('parcela');
     this.signAssets.push({ kind: 'barracones', ...sBar }, { kind: 'parcela', ...sPar });
 
-    this.barrack1 = add(makeBarrackProto(false, barrackTexture(false)), 48);
-    this.barrack2 = add(makeBarrackProto(true, barrackTexture(true)), 32);
-    this.schoolFence = add(makeSchoolFenceProto(), 84, { cast: false });
-    this.treeRound = add(makeRoundTreeProto(barkMat, treeLeafMat), 160, { colors: true });
-    this.treePine = add(makePineTreeProto(barkMat, pineLeafMat), 110, { colors: true });
-    this.bush = add(makeBushProto(bushLeafMat), 180, { cast: false, colors: true });
+    this.barrack1 = add(makeBarrackProto(false, barrackTexture(false)), 72);
+    this.barrack2 = add(makeBarrackProto(true, barrackTexture(true)), 48);
+    this.schoolFence = add(makeSchoolFenceProto(), 120, { cast: false });
+    this.treeRound = add(makeRoundTreeProto(barkMat, treeLeafMat), 220, { colors: true });
+    this.treePine = add(makePineTreeProto(barkMat, pineLeafMat), 150, { colors: true });
+    this.bush = add(makeBushProto(bushLeafMat), 220, { cast: false, colors: true });
     this.rock = add(makeRockProto(), 64, { cast: false });
 
     this.indBrick = add(makeIndustrialProto(0, industrialTexture(0)), 36);
@@ -442,9 +448,10 @@ export class ZoneScenery {
     ];
 
     this.metalFence = add(makeMetalFenceProto(fenceTex), 96);
-    this.signBarracones = add(makeSignProto('signBar', sBar.texture, 4.6, 2.3, 1.3), 14);
+    this.signBarracones = add(makeSignProto('signBar', sBar.texture, 4.6, 2.3, 1.3), 18);
     this.signParcela = add(makeSignProto('signPar', sPar.texture, 5.2, 2.6, 1.4), 18);
-    this.goalArch = add(makeGoalArchProto(sPar.texture), 2);
+    this.startArch = add(makeArchProto('startArch', sBar.texture, true), 2);
+    this.goalArch = add(makeArchProto('goalArch', sPar.texture, false), 2);
   }
 
   /** Redraws all 3D campaign signs when the user switches between Catalan and Spanish. */
@@ -459,13 +466,13 @@ export class ZoneScenery {
     return this.pools;
   }
 
-  sync(pd: number, viewAhead: number, zOf: (d: number) => number) {
+  sync(pd: number, viewAhead: number, zOf: (d: number) => number, menu = false) {
     for (const p of this.pools) p.begin();
 
-    const dMin = pd - 65;
+    const dMin = menu ? -150 : pd - 65;
     const dMax = pd + viewAhead;
 
-    this.syncBarracones(dMin, dMax, zOf);
+    this.syncBarracones(dMin, dMax, zOf, menu);
     this.syncArboleda(dMin, dMax, zOf);
     this.syncIndustrial(dMin, dMax, zOf);
     this.syncUnifamiliar(dMin, dMax, zOf);
@@ -481,15 +488,58 @@ export class ZoneScenery {
   }
 
   // ------------------------------------------------ Phase 1: School in barracks + surrounding trees (d < 360)
-  private syncBarracones(dMin: number, dMax: number, zOf: (d: number) => number) {
-    const start = Math.max(dMin, -64);
+  private syncBarracones(dMin: number, dMax: number, zOf: (d: number) => number, menu: boolean) {
+    const start = Math.max(dMin, -150);
     const end = Math.min(dMax, ZONES[1].start);
     if (start >= end) return;
+
+    // Rich schoolyard backdrop behind the runner (visible on the start screen where camera looks toward +Z / d < 0)
+    if (start <= -14) {
+      // School entrance gantry right behind the runner facing the title camera (-Z)
+      this.place(this.startArch, 0, 0, zOf(-15));
+      // Transverse two-story & one-story barracks closing the back of the schoolyard
+      if (menu || dMin <= -48) {
+        this.place(this.barrack2, 0, 0, zOf(-38), Math.PI / 2);
+        this.place(this.barrack1, -13.5, 0, zOf(-42), Math.PI / 2);
+        this.place(this.barrack1, 13.5, 0, zOf(-42), Math.PI / 2);
+        // Dense park woodland framing the horizon behind the schoolyard barracks
+        for (let k = -6; k <= 6; k++) {
+          const h = hash(701 + k * 29);
+          const x = k * 5.2 + (h - 0.5) * 2.2;
+          const dTree = -48 - (Math.abs(k) % 2) * 8 - h * 18;
+          const s = 1.15 + h * 0.55;
+          if (h > 0.35) {
+            this.place(this.treeRound, x, 0, zOf(dTree), h * 6.28, s, s, s, TREE_TINTS[Math.floor(h * TREE_TINTS.length)]);
+          } else {
+            this.place(this.treePine, x, 0, zOf(dTree), h * 6.28, s, s * 1.1, s, PINE_TINTS[Math.floor(h * PINE_TINTS.length)]);
+          }
+          // second deep park row reaching into the horizon fog
+          const h2 = hash(911 + k * 43);
+          this.place(
+            h2 > 0.45 ? this.treeRound : this.treePine,
+            x * 1.25,
+            0,
+            zOf(-76 - h2 * 44),
+            h2 * 6.28,
+            1.4 + h2 * 0.6,
+            1.4 + h2 * 0.6,
+            1.4 + h2 * 0.6,
+            h2 > 0.45 ? TREE_TINTS[Math.floor(h2 * TREE_TINTS.length)] : PINE_TINTS[Math.floor(h2 * PINE_TINTS.length)],
+          );
+        }
+        // schoolyard bushes beside the closing barracks
+        for (const bx of [-10, -5, 5, 10]) {
+          const h = hash(419 + bx * 13);
+          this.place(this.bush, bx, 0, zOf(-33.5), h * 6, 1.25, 1.1, 1.25, PARK_GREENS[Math.floor(h * PARK_GREENS.length)]);
+        }
+      }
+    }
 
     // low school fence along the sidewalk edge
     const f0 = Math.floor(start / 8) * 8;
     for (let d = f0; d < end; d += 8) {
       if (d + 4 < start || d - 4 > end) continue;
+      if (d < -38) continue;
       const z = zOf(d);
       this.place(this.schoolFence, -SIDEWALK_OUT - 0.15, 0, z);
       this.place(this.schoolFence, SIDEWALK_OUT + 0.15, 0, z, Math.PI);
@@ -503,13 +553,13 @@ export class ZoneScenery {
         const h = hash(slot * 31 + (side < 0 ? 7 : 19));
         const rot = side < 0 ? 0 : Math.PI;
         const z = zOf(d);
-        if (h < 0.72) {
+        if (d >= -36 && h < 0.76) {
           const two = h > 0.44;
           const depth = two ? 4.6 : 4.2;
           const x = side * (SIDEWALK_OUT + 1.4 + depth / 2);
           this.place(two ? this.barrack2 : this.barrack1, x, 0, z, rot);
         } else {
-          // open schoolyard corner with park trees
+          // open schoolyard corner or deep background park trees
           const x = side * (SIDEWALK_OUT + 3.2);
           const idx = Math.floor(hash(slot * 17 + side) * TREE_TINTS.length);
           this.place(this.treeRound, x, 0, z, h * 6, 1.05, 1.05, 1.05, TREE_TINTS[idx]);
@@ -527,7 +577,7 @@ export class ZoneScenery {
     }
 
     // school banners (also visible behind the runner on the title screen)
-    for (const [d, side] of [[-24, 1], [-14, -1], [22, 1], [104, -1], [216, 1], [318, -1]] as const) {
+    for (const [d, side] of [[-26, 1], [-10, -1], [22, 1], [104, -1], [216, 1], [318, -1]] as const) {
       if (d < start || d > end) continue;
       const rot = side < 0 ? 0 : Math.PI;
       this.place(this.signBarracones, side * (SIDEWALK_OUT + 0.55), 0, zOf(d), rot);

@@ -25,7 +25,7 @@ const POWER_COLORS: Record<PowerKind, THREE.Color> = {
 const LIGHT = new THREE.Color(1.0, 0.92, 0.65);
 const LIGHT_RED = new THREE.Color(1.0, 0.25, 0.2);
 const FLAT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
-const GROUND_LEN = 300;
+const GROUND_LEN = 420;
 const SIDEWALK_IN = 3.9; // inner edge of the sidewalk from the track centre
 const SIDEWALK_OUT = 7.4;
 
@@ -78,7 +78,7 @@ export class World {
     const lamp = new THREE.BoxGeometry(0.5, 0.14, 0.3).translate(-1.7, 6.48, 0);
     const poleGeo = mergeGeometries([post, arm, lamp])!;
     const poleMesh = new THREE.Mesh(poleGeo, new THREE.MeshLambertMaterial({ color: 0x59606b }));
-    this.poles = new Instanced(poleMesh, 40, s, { cast: true, name: 'pole' });
+    this.poles = new Instanced(poleMesh, 64, s, { cast: true, name: 'pole' });
 
     // obstacles from core.glb
     const node = (n: string) => {
@@ -116,7 +116,8 @@ export class World {
 
   private buildGround() {
     const s = this.scene;
-    const z = -GROUND_LEN / 2 + 30;
+    // extends from z = -270 (far ahead) to z = +150 (far behind for the title screen camera)
+    const z = -GROUND_LEN / 2 + 150;
     const track = trackTexture();
     track.repeat.set(3, GROUND_LEN / LANE_W);
     const trackMesh = new THREE.Mesh(new THREE.PlaneGeometry(LANE_W * 3, GROUND_LEN), new THREE.MeshLambertMaterial({ map: track }));
@@ -152,9 +153,9 @@ export class World {
       s.add(curb);
     }
     const grass = groundTexture();
-    grass.repeat.set(20, GROUND_LEN / 6);
+    grass.repeat.set(42, GROUND_LEN / 6);
     this.groundMat = new THREE.MeshLambertMaterial({ map: grass, color: ZONES[0].ground.clone() });
-    const g = new THREE.Mesh(new THREE.PlaneGeometry(140, GROUND_LEN), this.groundMat);
+    const g = new THREE.Mesh(new THREE.PlaneGeometry(260, GROUND_LEN), this.groundMat);
     g.rotation.x = -Math.PI / 2;
     g.position.set(0, -0.02, z);
     g.receiveShadow = true;
@@ -279,13 +280,14 @@ export class World {
     this.halos.end();
     // street poles (only in built-up / school / plot zones; omitted in park woodland & wasteland)
     this.poles.begin();
-    const first = Math.floor((pd - 10) / 16) * 16;
+    const backPoles = menu ? 128 : 16;
+    const first = Math.floor((pd - backPoles) / 16) * 16;
     for (let d = first; d < pd + VIEW_AHEAD; d += 16) {
-      if (zoneAt(d).poles) {
+      if (zoneAt(d).poles && (!menu || d > -36)) {
         m4.makeTranslation(SIDEWALK_IN + 0.3, 0.25, zOf(d));
         this.poles.add(m4);
       }
-      if (zoneAt(d + 8).poles) {
+      if (zoneAt(d + 8).poles && (!menu || d + 8 > -36)) {
         m4.makeRotationY(Math.PI).setPosition(-SIDEWALK_IN - 0.3, 0.25, zOf(d + 8));
         this.poles.add(m4);
       }
@@ -297,7 +299,7 @@ export class World {
     this.groundMat.color.lerp(zDef.ground, blend);
     this.paveMat.color.lerp(zDef.pave, blend);
     this.fog.color.lerp(zDef.fog, blend);
-    this.zones.sync(pd, VIEW_AHEAD, zOf);
+    this.zones.sync(pd, VIEW_AHEAD, zOf, menu);
     // runner, camera, effects
     if (menu) this.player.menu(dt);
     this.updateCamera(sim, dt, menu);

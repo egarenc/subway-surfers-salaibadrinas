@@ -96,14 +96,30 @@ export function groundTexture() {
 }
 
 export function skyTexture() {
-  const { c, g } = canvas(4, 256);
-  const gr = g.createLinearGradient(0, 0, 0, 256);
-  gr.addColorStop(0, '#3f8fe0');
-  gr.addColorStop(0.45, '#8cc4f0');
-  gr.addColorStop(0.62, '#ffe6c7');
-  gr.addColorStop(1, '#ffd9b0');
+  const W = 512, H = 256;
+  const { c, g } = canvas(W, H);
+  const gr = g.createLinearGradient(0, 0, 0, H);
+  gr.addColorStop(0, '#4c9ce2');
+  gr.addColorStop(0.38, '#8cc5f2');
+  gr.addColorStop(0.56, '#d9e8f4');
+  gr.addColorStop(0.68, '#f6e1c6');
+  gr.addColorStop(1, '#efd3b0');
   g.fillStyle = gr;
-  g.fillRect(0, 0, 4, 256);
+  g.fillRect(0, 0, W, H);
+  // soft stylized clouds in the upper sky so the background feels bright and alive
+  const cloud = (cx: number, cy: number, rx: number, ry: number, alpha: number) => {
+    g.fillStyle = `rgba(255,255,255,${alpha})`;
+    for (const [ox, oy, sr] of [[0, 0, 1], [-0.55, 0.14, 0.72], [0.55, 0.12, 0.78], [-0.25, -0.18, 0.65], [0.28, -0.14, 0.68]]) {
+      g.beginPath();
+      g.ellipse(cx + ox * rx, cy + oy * ry, rx * 0.55 * sr, ry * 0.62 * sr, 0, 0, Math.PI * 2);
+      g.fill();
+    }
+  };
+  cloud(92, 54, 48, 18, 0.45);
+  cloud(255, 38, 62, 20, 0.52);
+  cloud(422, 62, 54, 18, 0.46);
+  cloud(172, 92, 42, 13, 0.32);
+  cloud(356, 96, 46, 14, 0.34);
   return tex(c, false);
 }
 export const HORIZON = new THREE.Color('#f6dcc0');
@@ -489,26 +505,33 @@ export function drawSign(c: HTMLCanvasElement, kind: SignKind) {
   g.clearRect(0, 0, W, H);
 
   if (kind === 'barracones') {
-    // school banner on temporary barracks
+    // school banner on temporary barracks with AFA colour stripe
     g.fillStyle = '#ffffff';
     g.fillRect(0, 0, W, H);
-    g.strokeStyle = '#1e5aa8';
-    g.lineWidth = 14;
-    g.strokeRect(7, 7, W - 14, H - 14);
-    // top header bar
-    g.fillStyle = '#1e5aa8';
-    g.fillRect(14, 14, W - 28, 72);
+    g.strokeStyle = '#183266';
+    g.lineWidth = 12;
+    g.strokeRect(6, 6, W - 12, H - 12);
+    // AFA 4-colour accent bar across the top
+    const cols = ['#c8d92d', '#ee2e31', '#00a8e8', '#f5dc00'];
+    const sw = (W - 24) / 4;
+    for (let i = 0; i < 4; i++) {
+      g.fillStyle = cols[i];
+      g.fillRect(12 + i * sw, 12, sw + 1, 14);
+    }
+    // header bar
+    g.fillStyle = '#183266';
+    g.fillRect(12, 26, W - 24, 64);
     g.fillStyle = '#ffffff';
-    g.font = '900 38px system-ui, sans-serif';
+    g.font = '900 36px system-ui, sans-serif';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.fillText(t('signSchoolTitle'), W / 2, 52, W - 56);
+    g.fillText(t('signSchoolTitle'), W / 2, 59, W - 56);
     // middle subtitle
     g.fillStyle = '#1d2433';
-    g.font = '800 32px system-ui, sans-serif';
+    g.font = '800 30px system-ui, sans-serif';
     g.fillText(t('signBarraconesSub'), W / 2, 128, W - 56);
     // bottom campaign ribbon
-    g.fillStyle = '#e63946';
+    g.fillStyle = '#ee2e31';
     g.fillRect(24, 168, W - 48, 62);
     g.fillStyle = '#fff9db';
     g.font = '900 28px system-ui, sans-serif';
