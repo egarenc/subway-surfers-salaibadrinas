@@ -29,6 +29,11 @@ export class UI {
   private hintTimer = 0;
   private toastTimer = 0;
   touch = matchMedia('(pointer: coarse)').matches;
+  private muted = false;
+  private zoneKey: Key = 'zoneBarracones';
+  private zoneStep = 1;
+  private zoneTotal = 6;
+  private zoneGoal = false;
   private last = { score: -1, coins: -1, mult: -1, power: '' };
 
   constructor(root: HTMLElement, h: UIHandlers, muted: boolean) {
@@ -39,6 +44,7 @@ export class UI {
           <button class="icon-btn" id="btn-pause" aria-label="pause">${ICON.pause}</button>
           <button class="icon-btn" id="btn-mute" aria-label="mute"></button>
         </div>
+        <div class="zone-pill" id="zone-pill"></div>
         <div class="hud-right">
           <div class="score" id="score">0</div>
           <div class="hud-row"><span class="mult" id="mult">×1</span><span class="coins">${ICON.coin}<b id="coins">0</b></span></div>
@@ -67,6 +73,9 @@ export class UI {
           <button class="big" id="btn-resume" data-k="resume"></button>
           <button class="ghost" id="btn-restart" data-k="restart"></button>
           <button class="ghost" id="btn-home" data-k="home"></button>
+          <div class="row">
+            <button class="chip" id="btn-lang-pause"></button>
+          </div>
         </div>
       </section>
       <section class="screen over" id="s-over">
@@ -78,6 +87,7 @@ export class UI {
             <div><small data-k="coins"></small><b id="r-coins">0</b></div>
             <div><small data-k="distance"></small><b id="r-dist">0</b></div>
             <div><small data-k="best"></small><b id="r-best">0</b></div>
+            <div class="wide"><small data-k="zoneReached"></small><b id="r-zone"></b></div>
           </div>
           <button class="big" id="btn-again" data-k="again"></button>
           <button class="ghost" id="btn-home2" data-k="home"></button>
@@ -94,12 +104,14 @@ export class UI {
     tap('btn-again', () => h.restart());
     tap('btn-mute', () => h.toggleMute());
     tap('btn-mute2', () => h.toggleMute());
-    tap('btn-lang', () => {
+    const toggleLang = () => {
       const i = LANGS.indexOf(getLang());
       setLang(LANGS[(i + 1) % LANGS.length]);
       this.texts();
       h.langChanged();
-    });
+    };
+    tap('btn-lang', toggleLang);
+    tap('btn-lang-pause', toggleLang);
     // tap anywhere on the title screen panel background starts too
     this.el['s-start'].addEventListener('click', (e) => { if (e.target === this.el['s-start']) h.play(); });
     for (const b of root.querySelectorAll('button')) b.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -112,11 +124,34 @@ export class UI {
     document.title = t('title');
     this.root.querySelectorAll<HTMLElement>('[data-k]').forEach((e) => (e.textContent = t(e.dataset.k as Key)));
     this.el.ctrl.textContent = this.touch ? t('ctrlTouch') : t('ctrlKeys');
-    this.el['btn-lang'].textContent = t('lang') + ' · ' + LANG_LABEL[getLang()];
+    const langLabel = t('lang') + ' · ' + LANG_LABEL[getLang()];
+    this.el['btn-lang'].textContent = langLabel;
+    this.el['btn-lang-pause'].textContent = langLabel;
+    this.el['btn-pause'].setAttribute('aria-label', t('paused'));
+    this.setMuted(this.muted);
+    this.renderZone();
+    this.last.power = '';
+  }
+
+  private renderZone() {
+    const label = `${this.zoneStep}/${this.zoneTotal} · ${t(this.zoneKey)}`;
+    this.el['zone-pill'].textContent = label;
+    this.el['zone-pill'].classList.toggle('goal', this.zoneGoal);
+    this.el['r-zone'].textContent = t(this.zoneKey);
+  }
+
+  setZone(key: Key, step: number, total: number, isGoal = false) {
+    this.zoneKey = key;
+    this.zoneStep = step;
+    this.zoneTotal = total;
+    this.zoneGoal = isGoal;
+    this.renderZone();
   }
 
   setMuted(m: boolean) {
+    this.muted = m;
     this.el['btn-mute'].innerHTML = m ? ICON.muted : ICON.sound;
+    this.el['btn-mute'].setAttribute('aria-label', t(m ? 'mute' : 'sound'));
     this.el['btn-mute2'].innerHTML = (m ? ICON.muted : ICON.sound) + `<span>${t(m ? 'mute' : 'sound')}</span>`;
   }
 
@@ -186,11 +221,13 @@ export class UI {
     e.className = 'flash ' + kind;
   }
 
-  result(r: { score: number; coins: number; distance: number; best: number; newBest: boolean }) {
+  result(r: { score: number; coins: number; distance: number; best: number; newBest: boolean; zoneKey?: Key }) {
     this.el['r-score'].textContent = String(r.score);
     this.el['r-coins'].textContent = String(r.coins);
     this.el['r-dist'].textContent = r.distance + ' ' + t('meters');
     this.el['r-best'].textContent = String(r.best);
+    if (r.zoneKey) this.zoneKey = r.zoneKey;
+    this.el['r-zone'].textContent = t(this.zoneKey);
     this.el.newbest.classList.toggle('on', r.newBest);
   }
 }

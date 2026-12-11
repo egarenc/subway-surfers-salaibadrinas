@@ -36,3 +36,19 @@ export async function fetchBuffer(url: string): Promise<ArrayBuffer> {
   if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + url);
   return r.arrayBuffer();
 }
+
+export function loadGLTFTexture(url: string): Promise<THREE.Texture> {
+  return new Promise((resolve, reject) => {
+    new THREE.TextureLoader().load(
+      url,
+      (tex) => {
+        tex.flipY = false;
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.anisotropy = 4;
+        resolve(tex);
+      },
+      undefined,
+      (err) => reject(err),
+    );
+  });
+}

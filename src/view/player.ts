@@ -21,7 +21,7 @@ export class PlayerView {
   private stumbleT = 0;
   private menuT = 0;
 
-  constructor(gltf: GLTF, scene: THREE.Scene) {
+  constructor(gltf: GLTF, scene: THREE.Scene, bodyTexture?: THREE.Texture) {
     const model = gltf.scene.getObjectByName('player')!;
     model.removeFromParent();
     // keep the armature's own transform; turn a holder instead (the model faces +Z, the run goes toward -Z)
@@ -35,6 +35,12 @@ export class PlayerView {
         m.castShadow = true;
         m.receiveShadow = false;
         m.frustumCulled = false;
+        if (bodyTexture && (m.name === 'Boy01_Body_Geo' || (m.material as THREE.Material).name === 'Boy01_Body_MAT1')) {
+          const mat = m.material as THREE.MeshLambertMaterial;
+          mat.map?.dispose();
+          mat.map = bodyTexture;
+          mat.needsUpdate = true;
+        }
       }
     });
     this.root.add(holder);

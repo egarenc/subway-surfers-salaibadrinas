@@ -6,11 +6,11 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { Instanced } from './pools';
 import { Fx } from './fx';
 import { PlayerView } from './player';
-import { trackTexture, pavingTexture, groundTexture, skyTexture, glowTexture, powerTexture, rampTexture, HORIZON } from './textures';
+import { trackTexture, shoulderTexture, pavingTexture, groundTexture, skyTexture, glowTexture, powerTexture, rampTexture } from './textures';
+import { ZoneScenery, ZONES, zoneAt } from './zones';
 import { LANE_W, laneX, CAR_LEN, CAR_GAP, VIEW_AHEAD, OB } from '../config';
 import type { Sim } from '../sim/sim';
 import type { SimEvent, PowerKind, Ob } from '../sim/types';
-import { Rng } from '../sim/rng';
 
 const m4 = new THREE.Matrix4();
 const q = new THREE.Quaternion();
@@ -29,8 +29,6 @@ const GROUND_LEN = 300;
 const SIDEWALK_IN = 3.9; // inner edge of the sidewalk from the track centre
 const SIDEWALK_OUT = 7.4;
 
-interface House { type: number; side: number; d: number; len: number; depth: number }
-
 export class World {
   scene = new THREE.Scene();
   camera: THREE.PerspectiveCamera;
@@ -42,22 +40,22 @@ export class World {
   private halos: Instanced;
   private powerCards: Record<PowerKind, Instanced>;
   private poles: Instanced;
+  private zones: ZoneScenery;
+  private fog: THREE.Fog;
+  private groundMat!: THREE.MeshLambertMaterial;
+  private paveMat!: THREE.MeshLambertMaterial;
   private scrollTex: THREE.Texture[] = [];
-  private houses: Instanced[] = [];
-  private houseSize: { len: number; depth: number }[] = [];
-  private placed: House[] = [];
-  private nextHouse = [0, 0];
-  private rng = new Rng(99);
   private camY = 0;
   private shake = 0;
   private flash = 0;
   private aspect = 1;
   time = 0;
 
-  constructor(core: GLTF, quality: { shadowSize: number }) {
+  constructor(core: GLTF, quality: { shadowSize: number }, bodyTexture?: THREE.Texture) {
     const s = this.scene;
     s.background = skyTexture();
-    s.fog = new THREE.Fog(HORIZON, 40, 180);
+    this.fog = new THREE.Fog(ZONES[0].fog.clone(), 40, 180);
+    s.fog = this.fog;
     this.camera = new THREE.PerspectiveCamera(60, 1, 0.3, 260);
     // lights: fixed for the whole game
     const hemi = new THREE.HemisphereLight(0xdcecff, 0x8a7a62, 1.35);
@@ -110,8 +108,9 @@ export class World {
       return new Instanced(m, 4, s);
     };
     this.powerCards = { magnet: card('magnet'), shoes: card('shoes'), double: card('double') };
+    this.zones = new ZoneScenery(s);
 
-    this.player = new PlayerView(core, s);
+    this.player = new PlayerView(core, s, bodyTexture);
     this.fx = new Fx(s);
   }
 
@@ -125,10 +124,9 @@ export class World {
     trackMesh.position.set(0, 0, z);
     trackMesh.receiveShadow = true;
     s.add(trackMesh);
-    // gravel strip between the tracks and the sidewalk
-    const edge = trackTexture();
-    edge.repeat.set(0.3, GROUND_LEN / LANE_W);
-    edge.offset.x = 0.35;
+    // gravel/dirt shoulder strip between the road and the sidewalk
+    const edge = shoulderTexture();
+    edge.repeat.set(0.5, GROUND_LEN / LANE_W);
     for (const side of [-1, 1]) {
       const w = SIDEWALK_IN - LANE_W * 1.5;
       const m = new THREE.Mesh(new THREE.PlaneGeometry(w, GROUND_LEN), new THREE.MeshLambertMaterial({ map: edge }));
@@ -139,11 +137,11 @@ export class World {
     }
     const pave = pavingTexture();
     pave.repeat.set(2, GROUND_LEN / 1.75);
-    const paveMat = new THREE.MeshLambertMaterial({ map: pave });
+    this.paveMat = new THREE.MeshLambertMaterial({ map: pave, color: ZONES[0].pave.clone() });
     const curbMat = new THREE.MeshLambertMaterial({ color: 0x9a9286 });
     for (const side of [-1, 1]) {
       const w = SIDEWALK_OUT - SIDEWALK_IN;
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, GROUND_LEN), paveMat);
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, GROUND_LEN), this.paveMat);
       m.rotation.x = -Math.PI / 2;
       m.position.set(side * (SIDEWALK_IN + w / 2), 0.25, z);
       m.receiveShadow = true;
@@ -155,43 +153,23 @@ export class World {
     }
     const grass = groundTexture();
     grass.repeat.set(20, GROUND_LEN / 6);
-    const g = new THREE.Mesh(new THREE.PlaneGeometry(120, GROUND_LEN), new THREE.MeshLambertMaterial({ map: grass }));
+    this.groundMat = new THREE.MeshLambertMaterial({ map: grass, color: ZONES[0].ground.clone() });
+    const g = new THREE.Mesh(new THREE.PlaneGeometry(140, GROUND_LEN), this.groundMat);
     g.rotation.x = -Math.PI / 2;
     g.position.set(0, -0.02, z);
     g.receiveShadow = true;
     s.add(g);
-    // overhead wires: uniform along the track, so they never need to move
-    const wireMat = new THREE.MeshBasicMaterial({ color: 0x2b2f36 });
-    for (let l = 0; l < 3; l++) {
-      const w = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, GROUND_LEN), wireMat);
-      w.position.set(laneX(l), 6.45, z);
-      s.add(w);
-    }
     this.scrollTex = [track, edge, pave, grass];
   }
 
-  /** Houses arrive later (scenery.glb loads in the background). */
-  addScenery(gltf: GLTF) {
-    for (let i = 1; i <= 5; i++) {
-      const o = gltf.scene.getObjectByName('house' + i);
-      if (!o) continue;
-      const box = new THREE.Box3().setFromObject(o);
-      const size = box.getSize(new THREE.Vector3());
-      // same settings as the barrier pools, so no new shader is needed
-      this.houses.push(new Instanced(o, 14, this.scene, { cast: true, receive: true, name: 'house' + i }));
-      this.houseSize.push({ len: size.x, depth: size.z });
-    }
-  }
-  /** Houses use the same shader as the barriers, so only their textures need uploading; no full warm-up
-   *  (that would disturb a run already in progress). */
-  warmScenery(renderer: THREE.WebGLRenderer) {
-    for (const h of this.houses) for (const p of h.parts) {
-      const m = p.mesh.material as THREE.MeshLambertMaterial;
-      if (m.map) renderer.initTexture(m.map);
-    }
-  }
+  /** Scenery is built procedurally in ZoneScenery; kept as no-ops for test compatibility. */
+  addScenery(_gltf: GLTF) {}
+  warmScenery(_renderer: THREE.WebGLRenderer) {}
   get hasScenery() {
-    return this.houses.length > 0;
+    return true;
+  }
+  refreshSigns() {
+    this.zones.refreshSigns();
   }
 
   resize(w: number, h: number) {
@@ -299,17 +277,27 @@ export class World {
     }
     this.coins.end();
     this.halos.end();
-    // poles
+    // street poles (only in built-up / school / plot zones; omitted in park woodland & wasteland)
     this.poles.begin();
     const first = Math.floor((pd - 10) / 16) * 16;
     for (let d = first; d < pd + VIEW_AHEAD; d += 16) {
-      m4.makeTranslation(SIDEWALK_IN + 0.3, 0.25, zOf(d));
-      this.poles.add(m4);
-      m4.makeRotationY(Math.PI).setPosition(-SIDEWALK_IN - 0.3, 0.25, zOf(d + 8));
-      this.poles.add(m4);
+      if (zoneAt(d).poles) {
+        m4.makeTranslation(SIDEWALK_IN + 0.3, 0.25, zOf(d));
+        this.poles.add(m4);
+      }
+      if (zoneAt(d + 8).poles) {
+        m4.makeRotationY(Math.PI).setPosition(-SIDEWALK_IN - 0.3, 0.25, zOf(d + 8));
+        this.poles.add(m4);
+      }
     }
     this.poles.end();
-    this.syncHouses(pd, zOf);
+    // smooth zone atmosphere & ground palette transitions
+    const zDef = zoneAt(pd);
+    const blend = dt > 0 ? Math.min(1, dt * 2.2) : 1;
+    this.groundMat.color.lerp(zDef.ground, blend);
+    this.paveMat.color.lerp(zDef.pave, blend);
+    this.fog.color.lerp(zDef.fog, blend);
+    this.zones.sync(pd, VIEW_AHEAD, zOf);
     // runner, camera, effects
     if (menu) this.player.menu(dt);
     this.updateCamera(sim, dt, menu);
@@ -324,36 +312,10 @@ export class World {
     }
   }
 
-  private syncHouses(pd: number, zOf: (d: number) => number) {
-    if (!this.houses.length) return;
-    // drop houses behind, add houses ahead
-    this.placed = this.placed.filter((h) => h.d + h.len / 2 > pd - 60);
-    for (const side of [0, 1]) {
-      if (this.nextHouse[side] < pd - 60) this.nextHouse[side] = pd - 60;
-      let guard = 0;
-      while (this.nextHouse[side] < pd + VIEW_AHEAD && guard++ < 30) {
-        const used = new Array(this.houses.length).fill(0);
-        for (const h of this.placed) used[h.type]++;
-        const choices = this.houses.map((_, i) => i).filter((i) => used[i] < this.houses[i].capacity);
-        if (!choices.length) break;
-        const type = this.rng.pick(choices);
-        const { len, depth } = this.houseSize[type];
-        this.placed.push({ type, side, d: this.nextHouse[side] + len / 2, len, depth });
-        this.nextHouse[side] += len + this.rng.range(1, 5);
-      }
-    }
-    for (const h of this.houses) h.begin();
-    for (const h of this.placed) {
-      const sgn = h.side === 0 ? 1 : -1;
-      m4.makeRotationY(sgn > 0 ? -Math.PI / 2 : Math.PI / 2).setPosition(sgn * (SIDEWALK_OUT + 0.6 + h.depth / 2), 0, zOf(h.d));
-      this.houses[h.type].add(m4);
-    }
-    for (const h of this.houses) h.end();
-  }
-
   resetScenery() {
-    this.placed = [];
-    this.nextHouse = [-60, -60];
+    this.groundMat.color.copy(ZONES[0].ground);
+    this.paveMat.color.copy(ZONES[0].pave);
+    this.fog.color.copy(ZONES[0].fog);
     this.player.reset();
   }
 
@@ -402,7 +364,7 @@ export class World {
 
   /** Put one of every instanced thing in view, so every shader (and shadow shader) compiles now, not mid-run. */
   warm(renderer: THREE.WebGLRenderer) {
-    const all = [...Object.values(this.pools), this.coins, this.halos, this.poles, ...Object.values(this.powerCards), ...this.houses];
+    const all = [...Object.values(this.pools), this.coins, this.halos, this.poles, ...Object.values(this.powerCards), ...this.zones.allPools];
     for (const p of all) {
       p.begin();
       m4.makeTranslation(0, 1, -6);

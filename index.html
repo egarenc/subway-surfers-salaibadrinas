@@ -1,23 +1,23 @@
 <!doctype html>
-<html lang="en">
+<html lang="ca">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
 <meta name="theme-color" content="#2f6fb8" />
-<meta name="description" content="A three-lane endless runner made with three.js" />
+<meta name="description" content="Joc de curses infinites en 3D" />
 <link rel="icon" href="./favicon.ico" />
-<title>Subway Run</title>
+<title>Subway Run Edifici IE Sala i Badrinas</title>
 <!--BOOT-MANIFEST-->
 <style>
 :root{--ink:#1d2433;--sky:#3f8fe0;--gold:#ffc23d;--red:#ff5a64;--panel:rgba(18,26,44,.78);--line:rgba(255,255,255,.14)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;overflow:hidden;background:#2f6fb8;color:#fff;font-family:system-ui,-apple-system,"PingFang TC","PingFang SC","Microsoft JhengHei","Microsoft YaHei",sans-serif;overscroll-behavior:none;touch-action:none;user-select:none;-webkit-user-select:none}
+html,body{margin:0;height:100%;overflow:hidden;background:#2f6fb8;color:#fff;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overscroll-behavior:none;touch-action:none;user-select:none;-webkit-user-select:none}
 #game{position:fixed;inset:0;display:block;width:100vw;height:100vh}
 #ui{position:fixed;inset:0;touch-action:none}
 /* loading screen: plain HTML+CSS, visible before any script arrives */
 #loader{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:linear-gradient(#3f8fe0,#8cc4f0 60%,#ffe2bf);transition:opacity .35s}
 #loader.out{opacity:0;pointer-events:none}
-#loader h1{margin:0;font-size:clamp(30px,7vw,54px);font-weight:900;letter-spacing:.04em;text-shadow:0 4px 0 rgba(0,0,0,.18)}
+#loader h1{margin:0;padding:0 16px;text-align:center;font-size:clamp(24px,5.5vw,44px);line-height:1.15;font-weight:900;letter-spacing:.03em;text-shadow:0 4px 0 rgba(0,0,0,.18)}
 .track-ico{width:120px;height:46px;position:relative}
 .track-ico i{position:absolute;bottom:0;width:120px;height:6px;border-radius:3px;background:rgba(255,255,255,.55)}
 .track-ico b{position:absolute;bottom:8px;left:0;width:34px;height:34px;border-radius:9px;background:var(--gold);box-shadow:0 3px 0 rgba(0,0,0,.2);animation:hop .7s ease-in-out infinite alternate}
@@ -29,6 +29,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#2f6fb8;color:#fff;fon
 .hud{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .2s}
 .hud.on{opacity:1}
 .hud-left{position:absolute;left:calc(12px + env(safe-area-inset-left));top:calc(12px + env(safe-area-inset-top));display:flex;gap:8px;pointer-events:auto}
+.zone-pill{position:absolute;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:clamp(12px,3vw,14px);font-weight:800;letter-spacing:.02em;white-space:nowrap;max-width:52vw;overflow:hidden;text-overflow:ellipsis}
+.zone-pill.goal{background:rgba(214,138,0,.92);color:#1d1600;border-color:rgba(255,255,255,.45)}
 .icon-btn{width:44px;height:44px;border-radius:14px;border:0;background:var(--panel);color:#fff;display:grid;place-items:center;cursor:pointer}
 .icon-btn svg{width:22px;height:22px;fill:currentColor}
 .hud-right{position:absolute;right:calc(12px + env(safe-area-inset-right));top:calc(10px + env(safe-area-inset-top));text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
@@ -59,11 +61,12 @@ html,body{margin:0;height:100%;overflow:hidden;background:#2f6fb8;color:#fff;fon
 .screen.start{align-items:flex-end;padding-bottom:calc(6vh + env(safe-area-inset-bottom))}
 .screen.pause,.screen.over{background:rgba(10,16,30,.45);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
 .panel{width:min(420px,100%);background:var(--panel);border:1px solid var(--line);border-radius:24px;padding:22px 22px 18px;text-align:center;display:flex;flex-direction:column;gap:12px;align-items:stretch;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
-.panel h1{margin:0;font-size:clamp(32px,8vw,46px);font-weight:900;letter-spacing:.03em}
+.panel h1{margin:0;font-size:clamp(22px,5.4vw,32px);line-height:1.15;font-weight:900;letter-spacing:.02em}
 .panel h2{margin:0;font-size:28px;font-weight:900}
 .tag{margin:-6px 0 0;opacity:.85}
 .stats,.result{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .stats div,.result div{background:rgba(255,255,255,.08);border-radius:14px;padding:8px}
+.result .wide{grid-column:1 / -1}
 .stats small,.result small{display:block;opacity:.75;font-size:12px}
 .stats b,.result b{font-size:22px;font-variant-numeric:tabular-nums}
 button{font:inherit;color:inherit}
@@ -83,7 +86,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 }
 @media (orientation:landscape) and (max-height:500px){
   .panel{padding:14px 18px;gap:8px;width:min(560px,100%)}
-  .panel h1{font-size:30px}
+  .panel h1{font-size:22px}
   .screen.start{align-items:center;justify-content:flex-end;padding-right:calc(4vw + env(safe-area-inset-right))}
   .screen.start .panel{width:min(380px,48vw)}
   .stats b,.result b{font-size:18px}
@@ -95,7 +98,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 <canvas id="game"></canvas>
 <div id="ui"></div>
 <div id="loader">
-  <h1 id="ld-title">Subway Run</h1>
+  <h1 id="ld-title">Subway Run Edifici IE Sala i Badrinas</h1>
   <div class="track-ico"><i></i><b></b></div>
   <div class="bar"><i id="ld-bar"></i></div>
   <div id="ld-text">0%</div>
@@ -105,15 +108,11 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
    arrive, and draws real progress. Sizes come from a manifest written at build time. */
 (function () {
   var M = window.__MANIFEST || null;
-  var lang = 'en', saved = null;
+  var lang = 'ca', saved = null;
   try { saved = JSON.parse(localStorage.getItem('subway.lang')); } catch (e) {}
-  if (saved === 'zh-TW' || saved === 'zh-CN' || saved === 'en') lang = saved;
-  else {
-    var ls = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'en']);
-    for (var i = 0; i < ls.length; i++) { var l = String(ls[i]).toLowerCase();
-      if (l.indexOf('zh') === 0) { lang = /hant|tw|hk|mo/.test(l) ? 'zh-TW' : 'zh-CN'; break; } if (l.indexOf('en') === 0) break; }
-  }
-  var T = { 'zh-TW': ['地鐵跑酷', '下載中', '準備中…'], 'zh-CN': ['地铁跑酷', '下载中', '准备中…'], en: ['Subway Run', 'Downloading', 'Getting ready…'] }[lang];
+  if (saved === 'ca' || saved === 'es') lang = saved;
+  document.documentElement.lang = lang;
+  var T = { ca: ['Subway Run Edifici IE Sala i Badrinas', 'Descarregant', 'Preparant…'], es: ['Subway Run Edifici IE Sala i Badrinas', 'Descargando', 'Preparando…'] }[lang];
   document.getElementById('ld-title').textContent = T[0];
   document.title = T[0];
   var bar = document.getElementById('ld-bar'), txt = document.getElementById('ld-text');

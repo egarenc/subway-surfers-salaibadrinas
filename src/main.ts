@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { Sim } from './sim/sim';
 import { solve, type Spec } from './sim/track';
 import { World } from './view/world';
-import { parseGLB, fetchBuffer } from './view/assets';
+import { ZONES, zoneIndexAt } from './view/zones';
+import { parseGLB, fetchBuffer, loadGLTFTexture } from './view/assets';
 import { Audio } from './audio';
 import { bindInput, type Action } from './input';
 import { UI, type Screen } from './ui';
@@ -50,10 +51,13 @@ async function main() {
   const coreBuf = await boot.core;
   boot.set(0.92, t('preparing'));
   await nextFrame();
-  const core = await parseGLB(coreBuf);
+  const [core, bodyTex] = await Promise.all([
+    parseGLB(coreBuf),
+    loadGLTFTexture('assets/player_body.png').catch((e) => { console.warn('player_body', e); return undefined; }),
+  ]);
   boot.set(0.95);
   await nextFrame();
-  const world = new World(core, { shadowSize: mobile ? 1024 : 2048 });
+  const world = new World(core, { shadowSize: mobile ? 1024 : 2048 }, bodyTex);
   const sim = new Sim(1);
   const audio = new Audio();
   audio.setMuted(load('muted', false));
@@ -61,6 +65,8 @@ async function main() {
   let bank = load('bank', 0);
   let state: Screen = 'start';
   let overTimer = 0;
+  let currentZone = 0;
+  let reachedParcela = false;
   const horned = new Set<number>();
 
   const resize = () => {
@@ -87,7 +93,7 @@ async function main() {
     restart: () => { toTitle(false); play(); },
     home: () => toTitle(true),
     toggleMute,
-    langChanged: () => {},
+    langChanged: () => { world.refreshSigns(); },
   }, audio.muted);
 
   let seed = (Date.now() % 100000) + 1;
@@ -98,7 +104,10 @@ async function main() {
     world.fx.clear();
     audio.stopMusic();
     overTimer = 0;
+    currentZone = 0;
+    reachedParcela = false;
     state = 'start';
+    ui.setZone(ZONES[0].key, 1, ZONES.length, false);
     ui.setStart(best, bank);
     if (show) ui.show('start');
   }
@@ -162,7 +171,7 @@ async function main() {
         if (newBest) { best = score; save('best', best); }
         bank += sim.coins;
         save('bank', bank);
-        ui.result({ score, coins: sim.coins, distance: Math.floor(sim.d), best, newBest });
+        ui.result({ score, coins: sim.coins, distance: Math.floor(sim.d), best, newBest, zoneKey: ZONES[currentZone].key });
         overTimer = 0;
         break;
       }
@@ -208,6 +217,23 @@ async function main() {
       if (overTimer > 1.2) { state = 'over'; ui.show('over'); }
     } else if (state === 'over') overTimer += dt;
     if (state === 'play' && sim.d > 260 && !load('tutorialDone', false)) save('tutorialDone', true);
+    if (state === 'play' && sim.alive) {
+      const zi = zoneIndexAt(sim.d);
+      if (zi !== currentZone) {
+        currentZone = zi;
+        const z = ZONES[zi];
+        const isGoal = z.id === 'parcela';
+        ui.setZone(z.key, zi + 1, ZONES.length, isGoal);
+        if (isGoal && !reachedParcela) {
+          reachedParcela = true;
+          audio.level();
+          ui.flash('power');
+          ui.toast(t('zoneParcelaArrived'), 3600);
+        } else {
+          ui.toast(`${zi + 1}/${ZONES.length} · ${t(z.key)}`, 2200);
+        }
+      }
+    }
     if (state !== 'start') world.player.update(sim, state === 'pause' ? 0 : dt, events);
     world.sync(sim, state === 'pause' ? 0 : dt, state === 'start');
     audio.tempo = 108 + (sim.speed - SPEED.start) * 1.6;
@@ -247,15 +273,8 @@ async function main() {
   if (!TEST) requestAnimationFrame(loop);
   else renderer.render(world.scene, world.camera);
 
-  // houses load after the title screen is up; until then the sides are grass and sidewalk
-  const sceneryReady = fetchBuffer('assets/scenery.glb')
-    .then(parseGLB)
-    .then((g) => {
-      world.addScenery(g);
-      world.warmScenery(renderer);
-      return true;
-    })
-    .catch((e) => { console.warn('scenery', e); return false; });
+  // scenery is generated procedurally across the 6 zones, so it is ready immediately
+  const sceneryReady = Promise.resolve(true);
 
   if (TEST) {
     const ahead = (a: number) => sim.d + a;
@@ -270,6 +289,9 @@ async function main() {
         sim.reset(o.seed ?? 7, !!o.tutorial);
         world.resetScenery();
         world.fx.clear();
+        currentZone = 0;
+        reachedParcela = false;
+        ui.setZone(ZONES[0].key, 1, ZONES.length, false);
         state = 'start';
         play();
         return sim.snapshot();
