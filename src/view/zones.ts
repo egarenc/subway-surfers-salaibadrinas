@@ -374,7 +374,7 @@ function makeArchProto(name: string, tex: THREE.Texture, faceBack = false) {
   ])!;
   g.add(new THREE.Mesh(base, warnMat));
   const bw = 7.6, bh = 2.2;
-  const y = faceBack ? 5.2 : 6.45;
+  const y = faceBack ? 4.3 : 6.45;
   g.add(boxMesh(bw, bh, 0.16, backMat, 0, y, 0));
   const front = new THREE.Mesh(new THREE.PlaneGeometry(bw - 0.08, bh - 0.08), faceMat);
   if (faceBack) {
@@ -495,8 +495,8 @@ export class ZoneScenery {
 
     // Rich schoolyard backdrop behind the runner (visible on the start screen where camera looks toward +Z / d < 0)
     if (start <= -14) {
-      // School entrance gantry right behind the runner facing the title camera (-Z)
-      this.place(this.startArch, 0, 0, zOf(-15));
+      // School entrance gantry behind the runner facing the title camera (-Z)
+      this.place(this.startArch, 0, 0, zOf(-22));
       // Transverse two-story & one-story barracks closing the back of the schoolyard
       if (menu || dMin <= -48) {
         this.place(this.barrack2, 0, 0, zOf(-38), Math.PI / 2);

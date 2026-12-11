@@ -325,14 +325,18 @@ export class World {
     const cam = this.camera;
     const portrait = Math.max(0, Math.min(1, (1.2 - this.aspect) / 0.72));
     if (menu) {
-      // in front of the runner, looking back at it; the runner sits above the panel (portrait)
-      // or to the left of it (landscape)
+      // in front of the runner, looking back at it; in portrait, frame the runner fully in the upper
+      // portion of the screen so it stays completely visible above the start panel
       const t = this.time * 0.15;
       const wide = this.aspect > 1.25;
-      cam.position.set(Math.sin(t) * 0.8 + (wide ? -1.2 : 0), 1.7 + portrait * 0.5, -4.6 - portrait * 1.6);
-      cam.fov = 50 + portrait * 16;
+      cam.position.set(
+        Math.sin(t) * (wide ? 0.8 : 0.55) + (wide ? -1.2 : 0),
+        wide ? 1.7 : 1.7 - portrait * 0.15,
+        wide ? -4.6 : -4.8 - portrait * 0.85,
+      );
+      cam.fov = wide ? 50 : 54 + portrait * 10;
       cam.updateProjectionMatrix();
-      cam.lookAt(wide ? -2.2 : 0, wide ? 0.95 : 0.25 - portrait * 0.35, 0);
+      cam.lookAt(wide ? -2.2 : 0, wide ? 0.95 : 0.7 - portrait * 1.75, 0);
       this.camY = 0;
       return;
     }

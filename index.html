@@ -60,7 +60,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#2f6fb8;color:#fff;fon
 /* screens */
 .screen{position:absolute;inset:0;display:none;align-items:center;justify-content:center;padding:16px}
 .screen.on{display:flex}
-.screen.start{align-items:flex-end;padding-bottom:calc(6vh + env(safe-area-inset-bottom))}
+.screen.start{align-items:flex-end;padding:12px 14px calc(14px + env(safe-area-inset-bottom))}
 .screen.pause,.screen.over{background:rgba(10,16,30,.45);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
 .panel{width:min(420px,100%);background:var(--panel);border:1px solid var(--line);border-radius:24px;padding:22px 22px 18px;text-align:center;display:flex;flex-direction:column;gap:12px;align-items:stretch;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
 .panel h1{margin:0;font-size:clamp(19px,5.2vw,29px);line-height:1.18;font-weight:900;letter-spacing:.01em}
@@ -84,6 +84,18 @@ button{font:inherit;color:inherit}
 .badge{display:none;align-self:center;background:var(--red);border-radius:999px;padding:4px 14px;font-weight:900;animation:pop .5s ease-out 2}
 .badge.on{display:block}
 button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+@media (max-aspect-ratio:5/4){
+  .screen.start .panel{padding:13px 16px 12px;gap:7px;border-radius:20px}
+  .screen.start .brand-badge{padding:4px 10px;border-radius:10px}
+  .screen.start .brand-badge img{height:32px}
+  .screen.start .panel h1{font-size:clamp(18px,5vw,24px)}
+  .screen.start .tag{margin:-3px 0 0;font-size:13px}
+  .screen.start .stats div{padding:6px}
+  .screen.start .stats b{font-size:18px}
+  .screen.start .big{padding:11px;font-size:18px}
+  .screen.start .ctrl{font-size:12px;line-height:1.35}
+  .screen.start .chip{padding:6px 12px;font-size:13px}
+}
 @media (min-aspect-ratio:5/4){
   .screen.start{align-items:center;justify-content:flex-end;padding:16px calc(5vw + env(safe-area-inset-right)) 16px 16px}
   .screen.start .panel{width:min(400px,44vw)}
